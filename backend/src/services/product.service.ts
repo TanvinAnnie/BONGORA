@@ -10,7 +10,31 @@ import {
   UpdateProductInput,
 } from "../validations/product.validation";
 
+// ============================================
+// Public Product Query Types
+// ============================================
+
+export interface PublicProductFilters {
+  search?: string;
+  category?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  size?: string;
+  color?: string;
+  availability?: "in-stock" | "out-of-stock";
+  page?: number;
+  limit?: number;
+}
+
+// Escape special regex characters.
+const escapeRegex = (value: string): string => {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
+
+// ============================================
 // Delete Cloudinary Image Safely
+// ============================================
+
 const deleteCloudinaryImage = async (
   publicId?: string
 ): Promise<void> => {
@@ -25,7 +49,10 @@ const deleteCloudinaryImage = async (
   }
 };
 
+// ============================================
 // Check Whether Product Can Be Published
+// ============================================
+
 const validateProductForPublishing = async (
   productId: mongoose.Types.ObjectId,
   categoryId: mongoose.Types.ObjectId
@@ -48,7 +75,10 @@ const validateProductForPublishing = async (
   }
 };
 
+// ============================================
 // Create Product
+// ============================================
+
 export const createProduct = async (
   userId: string,
   data: CreateProductInput,
@@ -100,7 +130,10 @@ export const createProduct = async (
   return product;
 };
 
+// ============================================
 // Get Seller's Own Products
+// ============================================
+
 export const getMyProducts = async (
   userId: string,
   page = 1,
@@ -145,7 +178,10 @@ export const getMyProducts = async (
   };
 };
 
+// ============================================
 // Get Seller's Own Product by ID
+// ============================================
+
 export const getProductById = async (
   userId: string,
   productId: string
@@ -178,7 +214,10 @@ export const getProductById = async (
   return product;
 };
 
+// ============================================
 // Update Seller's Own Product
+// ============================================
+
 export const updateProduct = async (
   userId: string,
   productId: string,
@@ -257,7 +296,6 @@ export const updateProduct = async (
     product.status = data.status;
   }
 
-  // Keep the old image until the new image is saved successfully.
   const oldImagePublicId = product.imagePublicId;
 
   if (imageUrl !== undefined) {
@@ -271,7 +309,6 @@ export const updateProduct = async (
 
   await product.save();
 
-  // Delete the old image only after the database update succeeds.
   if (
     imageUrl !== undefined &&
     oldImagePublicId &&
@@ -283,7 +320,10 @@ export const updateProduct = async (
   return product;
 };
 
+// ============================================
 // Delete Seller's Own Product
+// ============================================
+
 export const deleteProduct = async (
   userId: string,
   productId: string
@@ -321,7 +361,6 @@ export const deleteProduct = async (
 
   await product.deleteOne();
 
-  // Delete the Cloudinary image after successful database deletion.
   await deleteCloudinaryImage(imagePublicId);
 
   return {
@@ -330,7 +369,10 @@ export const deleteProduct = async (
   };
 };
 
+// ============================================
 // Publish Product
+// ============================================
+
 export const publishProduct = async (
   userId: string,
   productId: string
@@ -376,7 +418,10 @@ export const publishProduct = async (
   return product;
 };
 
+// ============================================
 // Unpublish Product
+// ============================================
+
 export const unpublishProduct = async (
   userId: string,
   productId: string
@@ -411,4 +456,236 @@ export const unpublishProduct = async (
   await product.save();
 
   return product;
+};
+
+// ============================================
+// Customer: Public Product Listing
+// ============================================
+
+export const getPublicProducts = async (
+  filters: PublicProductFilters = {}
+) => {
+  const {
+    search,
+    category,
+    minPrice,
+    maxPrice,
+    size,
+    color,
+    availability,
+    page = 1,
+    limit = 12,
+  } = filters;
+
+  if (
+    !Number.isInteger(page) ||
+    !Number.isInteger(limit) ||
+    page < 1 ||
+    limit < 1 ||
+    limit > 100
+  ) {
+    throw new Error("Invalid pagination values");
+  }
+
+  if (
+    minPrice !== undefined &&
+    (!Number.isFinite(minPrice) || minPrice < 0)
+  ) {
+    throw new Error("Invalid minimum price");
+  }
+
+  if (
+    maxPrice !== undefined &&
+    (!Number.isFinite(maxPrice) || maxPrice < 0)
+  ) {
+    throw new Error("Invalid maximum price");
+  }
+
+  if (
+    minPrice !== undefined &&
+    maxPrice !== undefined &&
+    minPrice > maxPrice
+  ) {
+    throw new Error("Minimum price cannot exceed maximum price");
+  }
+
+  if (
+    availability !== undefined &&
+    availability !== "in-stock" &&
+    availability !== "out-of-stock"
+  ) {
+    throw new Error("Invalid availability filter");
+  }
+
+  // Only active stores can display public products.
+  const activeStoreIds = await Store.distinct("_id", {
+    status: "active",
+  });
+
+  // Only active categories can display public products.
+  let activeCategoryIds: mongoose.Types.ObjectId[];
+
+  if (category) {
+    const categoryQuery = mongoose.Types.ObjectId.isValid(category)
+      ? { _id: category, isActive: true }
+      : { slug: category.toLowerCase(), isActive: true };
+
+    const selectedCategory = await Category.findOne(categoryQuery).select(
+      "_id"
+    );
+
+    if (!selectedCategory) {
+      return {
+        products: [],
+        pagination: {
+          total: 0,
+          page,
+          limit,
+          totalPages: 0,
+        },
+      };
+    }
+
+    activeCategoryIds = [selectedCategory._id];
+  } else {
+    activeCategoryIds = await Category.distinct("_id", {
+      isActive: true,
+    });
+  }
+
+  const productFilter: Record<string, unknown> = {
+    status: "published",
+    store: { $in: activeStoreIds },
+    category: { $in: activeCategoryIds },
+  };
+
+  // Keyword search
+  if (search?.trim()) {
+    const searchRegex = new RegExp(
+      escapeRegex(search.trim()),
+      "i"
+    );
+
+    productFilter.$or = [
+      { name: searchRegex },
+      { description: searchRegex },
+    ];
+  }
+
+  // Product price range
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    const priceFilter: Record<string, number> = {};
+
+    if (minPrice !== undefined) {
+      priceFilter.$gte = minPrice;
+    }
+
+    if (maxPrice !== undefined) {
+      priceFilter.$lte = maxPrice;
+    }
+
+    productFilter.price = priceFilter;
+  }
+
+  // Variant-level filters.
+  // All supplied variant conditions must match the same variant.
+  if (size || color || availability) {
+    const variantFilter: Record<string, unknown> = {};
+
+    if (size?.trim()) {
+      variantFilter.size = size.trim().toUpperCase();
+    }
+
+    if (color?.trim()) {
+      variantFilter.color = new RegExp(
+        `^${escapeRegex(color.trim())}$`,
+        "i"
+      );
+    }
+
+    if (availability === "in-stock") {
+      variantFilter.stock = { $gt: 0 };
+    }
+
+    if (availability === "out-of-stock") {
+      variantFilter.stock = 0;
+    }
+
+    const matchingProductIds = await ProductVariant.distinct(
+      "product",
+      variantFilter
+    );
+
+    productFilter._id = {
+      $in: matchingProductIds,
+    };
+  }
+
+  const skip = (page - 1) * limit;
+
+  const [products, total] = await Promise.all([
+    Product.find(productFilter)
+      .populate("category", "name slug")
+      .populate("store", "storeName slug logo")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Product.countDocuments(productFilter),
+  ]);
+
+  return {
+    products,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
+// ============================================
+// Customer: Public Product Details
+// ============================================
+
+export const getPublicProductById = async (
+  productId: string
+) => {
+  if (!mongoose.Types.ObjectId.isValid(productId)) {
+    throw new Error("Invalid product ID");
+  }
+
+  const product = await Product.findOne({
+    _id: productId,
+    status: "published",
+  })
+    .populate({
+      path: "store",
+      match: { status: "active" },
+      select: "storeName slug logo banner description",
+    })
+    .populate({
+      path: "category",
+      match: { isActive: true },
+      select: "name slug",
+    })
+    .lean();
+
+  if (!product || !product.store || !product.category) {
+    throw new Error("Product not found");
+  }
+
+  const variants = await ProductVariant.find({
+    product: product._id,
+  })
+    .select("size color sku stock")
+    .sort({ size: 1, color: 1 })
+    .lean();
+
+  return {
+    ...product,
+    variants,
+  };
 };

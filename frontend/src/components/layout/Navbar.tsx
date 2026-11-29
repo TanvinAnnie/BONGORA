@@ -1,0 +1,220 @@
+
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+
+function Navbar() {
+  const [search, setSearch] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const navigate = useNavigate();
+
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const keyword = search.trim();
+
+    if (!keyword) return;
+
+    navigate(`/products?search=${encodeURIComponent(keyword)}`);
+    setSearch("");
+    setMenuOpen(false);
+  };
+
+  return (
+    <header className="sticky top-0 z-50 border-b border-gray-100 bg-white">
+      <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
+
+        {/* Brand Logo */}
+        <Link to="/" className="shrink-0">
+          <span className="text-2xl font-black tracking-[0.18em] text-[#171717]">
+            BONGORA
+          </span>
+          <span className="mt-0.5 block text-[9px] font-medium tracking-[0.35em] text-gray-500">
+            FASHION MARKETPLACE
+          </span>
+        </Link>
+
+        {/* Desktop Navigation */}
+        <div className="hidden items-center gap-8 lg:flex">
+          <Link
+            to="/"
+            className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
+          >
+            Home
+          </Link>
+
+          <Link
+            to="/products"
+            className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
+          >
+            Shop
+          </Link>
+
+          <a
+            href="/#collections"
+            className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
+          >
+            Collections
+          </a>
+        </div>
+
+        {/* Search Bar */}
+        <form
+          onSubmit={handleSearch}
+          className="hidden max-w-xs flex-1 items-center rounded-full border border-gray-200 bg-gray-50 px-4 py-2.5 transition focus-within:border-gray-500 md:flex"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="h-4 w-4 shrink-0 text-gray-500"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-4-4" />
+          </svg>
+
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search fashion..."
+            className="ml-2 w-full bg-transparent text-sm text-gray-800 outline-none placeholder:text-gray-400"
+          />
+        </form>
+
+        {/* Action Icons */}
+        <div className="flex shrink-0 items-center gap-4 sm:gap-5">
+
+          <Link
+            to="/wishlist"
+            aria-label="Wishlist"
+            className="text-gray-800 transition hover:text-gray-500"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
+            </svg>
+          </Link>
+
+          <Link
+            to="/cart"
+            aria-label="Shopping cart"
+            className="text-gray-800 transition hover:text-gray-500"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M5 8h14l1 13H4L5 8Z" />
+              <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+            </svg>
+          </Link>
+
+          {/* Mobile Menu Button */}
+          <button
+            type="button"
+            onClick={() => setMenuOpen((previous) => !previous)}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            className="text-gray-800 lg:hidden"
+          >
+            {menuOpen ? (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-6 w-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path d="m18 6-12 12M6 6l12 12" />
+              </svg>
+            ) : (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-6 w-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            )}
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile Menu */}
+      {menuOpen && (
+        <div className="border-t border-gray-100 bg-white px-5 py-5 lg:hidden">
+          <form onSubmit={handleSearch} className="mb-5 flex items-center rounded-full border border-gray-200 bg-gray-50 px-4 py-3">
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search fashion..."
+              className="w-full bg-transparent text-sm outline-none"
+            />
+
+            <button type="submit" aria-label="Search">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5 text-gray-600"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-4-4" />
+              </svg>
+            </button>
+          </form>
+
+          <div className="flex flex-col gap-4">
+            <Link to="/" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+              Home
+            </Link>
+
+            <Link to="/products" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+              Shop
+            </Link>
+
+            <a href="/#collections" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+              Collections
+            </a>
+
+            <Link to="/wishlist" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+              My Wishlist
+            </Link>
+
+            <Link to="/cart" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+              Shopping Cart
+            </Link>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}
+
+export default Navbar;
