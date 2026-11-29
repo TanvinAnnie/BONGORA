@@ -26,6 +26,7 @@ import {
 import { authenticate } from "../middlewares/auth.middleware";
 import { authorizeRoles } from "../middlewares/role.middleware";
 import { validate } from "../middlewares/validation.middleware";
+import uploadProductImage from "../middlewares/upload.middleware";
 import {
   createProductSchema,
   updateProductSchema,
@@ -61,6 +62,7 @@ router.post(
   "/products",
   authenticate,
   authorizeRoles("seller"),
+  uploadProductImage,
   validate(createProductSchema),
   createProductController
 );
@@ -83,6 +85,7 @@ router.patch(
   "/products/:productId",
   authenticate,
   authorizeRoles("seller"),
+  uploadProductImage,
   validate(updateProductSchema),
   updateProductController
 );

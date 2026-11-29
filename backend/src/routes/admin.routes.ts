@@ -1,13 +1,19 @@
+
 import { Router } from "express";
 import { authenticate } from "../middlewares/auth.middleware";
 import { authorizeRoles } from "../middlewares/role.middleware";
+
 import {
   approveSeller,
   getSellerApplicationsList,
-   rejectSeller,
-    getAllStoresList,
-     suspendStoreController,
+  rejectSeller,
+  getAllStoresList,
+  suspendStoreController,
   reactivateStoreController,
+  getAllAdminProductsController,
+  getAdminProductByIdController,
+  updateAdminProductStatusController,
+  deleteAdminProductController,
 } from "../controllers/admin.controller";
 
 import {
@@ -19,7 +25,7 @@ import {
 
 const router = Router();
 
-// Admin Dashboard - Protected Route
+// Admin Dashboard
 router.get(
   "/dashboard",
   authenticate,
@@ -36,7 +42,8 @@ router.get(
   }
 );
 
-// Approve Seller Application
+// Seller Application Management
+
 router.patch(
   "/seller-applications/:applicationId/approve",
   authenticate,
@@ -44,14 +51,13 @@ router.patch(
   approveSeller
 );
 
-// Get Seller Applications
 router.get(
   "/seller-applications",
   authenticate,
   authorizeRoles("admin"),
   getSellerApplicationsList
 );
-// Reject Seller Application
+
 router.patch(
   "/seller-applications/:applicationId/reject",
   authenticate,
@@ -59,7 +65,8 @@ router.patch(
   rejectSeller
 );
 
-// Get All Stores
+// Store Management
+
 router.get(
   "/stores",
   authenticate,
@@ -67,7 +74,6 @@ router.get(
   getAllStoresList
 );
 
-// Suspend Store
 router.patch(
   "/stores/:storeId/suspend",
   authenticate,
@@ -75,16 +81,15 @@ router.patch(
   suspendStoreController
 );
 
-// Reactivate Store
 router.patch(
   "/stores/:storeId/reactivate",
   authenticate,
   authorizeRoles("admin"),
   reactivateStoreController
 );
+
 // Category Management
 
-// Create Category
 router.post(
   "/categories",
   authenticate,
@@ -92,7 +97,6 @@ router.post(
   createCategoryController
 );
 
-// Get All Categories
 router.get(
   "/categories",
   authenticate,
@@ -100,7 +104,6 @@ router.get(
   getAllCategoriesController
 );
 
-// Update Category
 router.patch(
   "/categories/:categoryId",
   authenticate,
@@ -108,12 +111,41 @@ router.patch(
   updateCategoryController
 );
 
-// Delete Category
 router.delete(
   "/categories/:categoryId",
   authenticate,
   authorizeRoles("admin"),
   deleteCategoryController
+);
+
+// Product Management
+
+router.get(
+  "/products",
+  authenticate,
+  authorizeRoles("admin"),
+  getAllAdminProductsController
+);
+
+router.get(
+  "/products/:productId",
+  authenticate,
+  authorizeRoles("admin"),
+  getAdminProductByIdController
+);
+
+router.patch(
+  "/products/:productId/status",
+  authenticate,
+  authorizeRoles("admin"),
+  updateAdminProductStatusController
+);
+
+router.delete(
+  "/products/:productId",
+  authenticate,
+  authorizeRoles("admin"),
+  deleteAdminProductController
 );
 
 export default router;

@@ -1,5 +1,6 @@
 
 import mongoose from "mongoose";
+import { randomBytes } from "crypto";
 import Product from "../models/Product";
 import ProductVariant from "../models/ProductVariant";
 import Store from "../models/Store";
@@ -7,6 +8,36 @@ import {
   CreateProductVariantInput,
   UpdateProductVariantInput,
 } from "../validations/productVariant.validation";
+
+// Generate Unique SKU
+const generateSKU = (productId: string): string => {
+  const productCode = productId.slice(-6).toUpperCase();
+  const uniqueCode = randomBytes(3).toString("hex").toUpperCase();
+
+  return `BG-${productCode}-${uniqueCode}`;
+};
+
+// Check Whether Duplicate Error Is Specifically for SKU
+const isDuplicateSKUError = (error: unknown): boolean => {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+
+  const mongoError = error as {
+    code?: number;
+    keyPattern?: Record<string, unknown>;
+    keyValue?: Record<string, unknown>;
+  };
+
+  return (
+    mongoError.code === 11000 &&
+    (mongoError.keyPattern?.sku === 1 ||
+      Object.prototype.hasOwnProperty.call(
+        mongoError.keyValue ?? {},
+        "sku"
+      ))
+  );
+};
 
 // Create Product Variant
 export const createProductVariant = async (
@@ -43,15 +74,37 @@ export const createProductVariant = async (
     throw new Error("Product not found");
   }
 
-  const variant = await ProductVariant.create({
-    product: product._id,
-    size: data.size,
-    color: data.color,
-    sku: data.sku,
-    stock: data.stock,
-  });
+  const MAX_SKU_ATTEMPTS = 5;
 
-  return variant;
+  for (let attempt = 1; attempt <= MAX_SKU_ATTEMPTS; attempt++) {
+    const sku = generateSKU(productId);
+
+    try {
+      const variant = await ProductVariant.create({
+        product: product._id,
+        size: data.size,
+        color: data.color,
+        sku,
+        stock: data.stock,
+      });
+
+      return variant;
+    } catch (error) {
+      if (isDuplicateSKUError(error) && attempt < MAX_SKU_ATTEMPTS) {
+        continue;
+      }
+
+      if (isDuplicateSKUError(error)) {
+        throw new Error(
+          "Unable to generate a unique SKU. Please try again."
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  throw new Error("Unable to generate a unique SKU. Please try again.");
 };
 
 // Get Product Variants

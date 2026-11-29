@@ -7,11 +7,15 @@ import {
   rejectSellerApplication,
   suspendStore,
   reactivateStore,
+  getAllStores,
+  getAllAdminProducts,
+  getAdminProductById,
+  updateAdminProductStatus,
+  deleteAdminProduct,
 } from "../services/admin.service";
 import { SellerApplicationStatus } from "../models/SellerApplication";
-import { getAllStores } from "../services/admin.service";
 import { StoreStatus } from "../models/Store";
-
+import { ProductStatus } from "../models/Product";
 
 // Approve Seller Application
 export const approveSeller = async (
@@ -21,13 +25,13 @@ export const approveSeller = async (
   try {
     const applicationId = req.params.applicationId;
 
-if (typeof applicationId !== "string") {
-  res.status(400).json({
-    success: false,
-    message: "Invalid application ID",
-  });
-  return;
-}
+    if (typeof applicationId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid application ID",
+      });
+      return;
+    }
 
     const result = await approveSellerApplication(
       applicationId,
@@ -46,14 +50,13 @@ if (typeof applicationId !== "string") {
         : "Failed to approve seller application";
 
     const statusCode =
-      message === "Pending seller application not found"
+      message === "Pending seller application not found" ||
+      message === "Applicant user not found"
         ? 404
         : message === "Invalid application or admin ID" ||
           message === "Applicant account is not eligible for approval" ||
           message === "Applicant already has a store"
         ? 409
-        : message === "Applicant user not found"
-        ? 404
         : 500;
 
     res.status(statusCode).json({
@@ -61,7 +64,6 @@ if (typeof applicationId !== "string") {
       message,
     });
   }
-
 };
 
 // Get Seller Applications
@@ -117,7 +119,7 @@ export const getSellerApplicationsList = async (
       message: "Seller applications fetched successfully",
       data: result,
     });
-  } catch (error) {
+  } catch {
     res.status(500).json({
       success: false,
       message: "Failed to fetch seller applications",
@@ -125,8 +127,7 @@ export const getSellerApplicationsList = async (
   }
 };
 
-
- // Reject Seller Application
+// Reject Seller Application
 export const rejectSeller = async (
   req: AuthRequest,
   res: Response
@@ -172,13 +173,14 @@ export const rejectSeller = async (
       error instanceof Error
         ? error.message
         : "Failed to reject seller application";
-const statusCode =
-  message === "Pending seller application not found"
-    ? 404
-    : message === "Invalid application or admin ID" ||
-      message === "Rejection reason is required"
-    ? 400
-    : 500;
+
+    const statusCode =
+      message === "Pending seller application not found"
+        ? 404
+        : message === "Invalid application or admin ID" ||
+          message === "Rejection reason is required"
+        ? 400
+        : 500;
 
     res.status(statusCode).json({
       success: false,
@@ -186,7 +188,6 @@ const statusCode =
     });
   }
 };
-
 
 // Get All Stores for Admin
 export const getAllStoresList = async (
@@ -251,8 +252,7 @@ export const getAllStoresList = async (
   }
 };
 
-
- // Suspend Store
+// Suspend Store
 export const suspendStoreController = async (
   req: AuthRequest,
   res: Response
@@ -338,3 +338,250 @@ export const reactivateStoreController = async (
   }
 };
 
+// Admin: Get All Products
+export const getAllAdminProductsController = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 10;
+    const { search, categoryId, storeId, status } = req.query;
+
+    if (
+      !Number.isInteger(page) ||
+      !Number.isInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid pagination values",
+      });
+      return;
+    }
+
+    if (
+      search !== undefined &&
+      typeof search !== "string"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid search value",
+      });
+      return;
+    }
+
+    if (
+      categoryId !== undefined &&
+      typeof categoryId !== "string"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid category ID",
+      });
+      return;
+    }
+
+    if (
+      storeId !== undefined &&
+      typeof storeId !== "string"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid store ID",
+      });
+      return;
+    }
+
+    const allowedStatuses: ProductStatus[] = [
+      "draft",
+      "published",
+    ];
+
+    if (
+      status !== undefined &&
+      (typeof status !== "string" ||
+        !allowedStatuses.includes(status as ProductStatus))
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid product status",
+      });
+      return;
+    }
+
+    const result = await getAllAdminProducts(
+      page,
+      limit,
+      search as string | undefined,
+      categoryId as string | undefined,
+      storeId as string | undefined,
+      status as ProductStatus | undefined
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Products fetched successfully",
+      data: result,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to fetch products";
+
+    const statusCode =
+      message === "Invalid category ID" ||
+      message === "Invalid store ID"
+        ? 400
+        : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
+};
+
+// Admin: Get Product Details
+export const getAdminProductByIdController = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const productId = req.params.productId;
+
+    if (typeof productId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid product ID",
+      });
+      return;
+    }
+
+    const result = await getAdminProductById(productId);
+
+    res.status(200).json({
+      success: true,
+      message: "Product details fetched successfully",
+      data: result,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to fetch product";
+
+    const statusCode =
+      message === "Invalid product ID"
+        ? 400
+        : message === "Product not found"
+        ? 404
+        : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
+};
+
+// Admin: Update Product Status
+export const updateAdminProductStatusController = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const productId = req.params.productId;
+    const { status } = req.body;
+
+    if (typeof productId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid product ID",
+      });
+      return;
+    }
+
+    if (
+      status !== "draft" &&
+      status !== "published"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Status must be draft or published",
+      });
+      return;
+    }
+
+    const product = await updateAdminProductStatus(
+      productId,
+      status
+    );
+
+    res.status(200).json({
+      success: true,
+      message: `Product ${status === "published" ? "published" : "unpublished"} successfully`,
+      data: product,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to update product status";
+
+    const statusCode =
+      message === "Invalid product ID"
+        ? 400
+        : message === "Product not found" ||
+          message === "Store not found" ||
+          message === "Product category is inactive"
+        ? 404
+        : message === "Add at least one product variant before publishing" ||
+          message === "Cannot publish a product from a suspended store"
+        ? 409
+        : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
+};
+
+// Admin: Delete Product
+export const deleteAdminProductController = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const productId = req.params.productId;
+
+    if (typeof productId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid product ID",
+      });
+      return;
+    }
+
+    const result = await deleteAdminProduct(productId);
+
+    res.status(200).json({
+      success: true,
+      message: "Product deleted successfully",
+      data: result,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to delete product";
+
+    const statusCode =
+      message === "Invalid product ID"
+        ? 400
+        : message === "Product not found"
+        ? 404
+        : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
+};

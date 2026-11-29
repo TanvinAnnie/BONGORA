@@ -15,13 +15,6 @@ export const createProductVariantSchema = z.object({
     .min(1, "Color is required")
     .max(50, "Color cannot exceed 50 characters"),
 
-  sku: z
-    .string()
-    .trim()
-    .min(1, "SKU is required")
-    .max(50, "SKU cannot exceed 50 characters")
-    .transform((value) => value.toUpperCase()),
-
   stock: z
     .number()
     .int("Stock must be a whole number")

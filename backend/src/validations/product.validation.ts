@@ -15,17 +15,13 @@ export const createProductSchema = z.object({
     .max(3000, "Product description cannot exceed 3000 characters"),
 
   price: z
+    .coerce
     .number()
     .min(0, "Price cannot be negative"),
 
   category: z
     .string()
     .regex(/^[0-9a-fA-F]{24}$/, "Invalid category ID"),
-
-  image: z
-    .string()
-    .trim()
-    .url("Invalid product image URL"),
 
   status: z
     .enum(["draft", "published"])
@@ -48,6 +44,7 @@ export const updateProductSchema = z.object({
     .optional(),
 
   price: z
+    .coerce
     .number()
     .min(0, "Price cannot be negative")
     .optional(),
@@ -55,12 +52,6 @@ export const updateProductSchema = z.object({
   category: z
     .string()
     .regex(/^[0-9a-fA-F]{24}$/, "Invalid category ID")
-    .optional(),
-
-  image: z
-    .string()
-    .trim()
-    .url("Invalid product image URL")
     .optional(),
 
   status: z

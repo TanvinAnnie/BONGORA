@@ -10,6 +10,7 @@ export interface IProduct extends Document {
   description: string;
   price: number;
   image: string;
+  imagePublicId?: string;
   status: ProductStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -55,6 +56,11 @@ const productSchema = new Schema<IProduct>(
     image: {
       type: String,
       required: true,
+      trim: true,
+    },
+
+    imagePublicId: {
+      type: String,
       trim: true,
     },
 

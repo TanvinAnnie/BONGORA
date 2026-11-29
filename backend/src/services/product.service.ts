@@ -4,10 +4,26 @@ import Product from "../models/Product";
 import ProductVariant from "../models/ProductVariant";
 import Store from "../models/Store";
 import Category from "../models/Category";
+import cloudinary from "../config/cloudinary";
 import {
   CreateProductInput,
   UpdateProductInput,
 } from "../validations/product.validation";
+
+// Delete Cloudinary Image Safely
+const deleteCloudinaryImage = async (
+  publicId?: string
+): Promise<void> => {
+  if (!publicId) {
+    return;
+  }
+
+  try {
+    await cloudinary.uploader.destroy(publicId);
+  } catch {
+    // Cloudinary cleanup failure must not break database operations.
+  }
+};
 
 // Check Whether Product Can Be Published
 const validateProductForPublishing = async (
@@ -35,10 +51,16 @@ const validateProductForPublishing = async (
 // Create Product
 export const createProduct = async (
   userId: string,
-  data: CreateProductInput
+  data: CreateProductInput,
+  imageUrl: string,
+  imagePublicId: string
 ) => {
   if (!mongoose.Types.ObjectId.isValid(userId)) {
     throw new Error("Invalid user ID");
+  }
+
+  if (!imageUrl || !imagePublicId) {
+    throw new Error("Product image is required");
   }
 
   const store = await Store.findOne({
@@ -70,7 +92,8 @@ export const createProduct = async (
     name: data.name,
     description: data.description,
     price: data.price,
-    image: data.image,
+    image: imageUrl,
+    imagePublicId,
     status: "draft",
   });
 
@@ -159,7 +182,9 @@ export const getProductById = async (
 export const updateProduct = async (
   userId: string,
   productId: string,
-  data: UpdateProductInput
+  data: UpdateProductInput,
+  imageUrl?: string,
+  imagePublicId?: string
 ) => {
   if (!mongoose.Types.ObjectId.isValid(userId)) {
     throw new Error("Invalid user ID");
@@ -224,10 +249,6 @@ export const updateProduct = async (
     product.price = data.price;
   }
 
-  if (data.image !== undefined) {
-    product.image = data.image;
-  }
-
   if (data.category !== undefined) {
     product.category = categoryId;
   }
@@ -236,7 +257,28 @@ export const updateProduct = async (
     product.status = data.status;
   }
 
+  // Keep the old image until the new image is saved successfully.
+  const oldImagePublicId = product.imagePublicId;
+
+  if (imageUrl !== undefined) {
+    if (!imagePublicId) {
+      throw new Error("Product image identifier is required");
+    }
+
+    product.image = imageUrl;
+    product.imagePublicId = imagePublicId;
+  }
+
   await product.save();
+
+  // Delete the old image only after the database update succeeds.
+  if (
+    imageUrl !== undefined &&
+    oldImagePublicId &&
+    oldImagePublicId !== imagePublicId
+  ) {
+    await deleteCloudinaryImage(oldImagePublicId);
+  }
 
   return product;
 };
@@ -271,11 +313,16 @@ export const deleteProduct = async (
     throw new Error("Product not found");
   }
 
+  const imagePublicId = product.imagePublicId;
+
   await ProductVariant.deleteMany({
     product: product._id,
   });
 
   await product.deleteOne();
+
+  // Delete the Cloudinary image after successful database deletion.
+  await deleteCloudinaryImage(imagePublicId);
 
   return {
     productId: product._id,

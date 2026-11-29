@@ -10,16 +10,40 @@ import {
   publishProduct,
   unpublishProduct,
 } from "../services/product.service";
+import uploadToCloudinary from "../utils/cloudinaryUpload";
+import cloudinary from "../config/cloudinary";
 
 // Create Product
 export const createProductController = async (
   req: AuthRequest,
   res: Response
 ): Promise<void> => {
+  let uploadedPublicId: string | undefined;
+
   try {
     const userId = req.user!.id;
 
-    const product = await createProduct(userId, req.body);
+    if (!req.file) {
+      res.status(400).json({
+        success: false,
+        message: "Product image is required",
+      });
+      return;
+    }
+
+    const uploadResult = await uploadToCloudinary(
+      req.file.buffer,
+      "bongora/products"
+    );
+
+    uploadedPublicId = uploadResult.public_id;
+
+    const product = await createProduct(
+      userId,
+      req.body,
+      uploadResult.secure_url,
+      uploadResult.public_id
+    );
 
     res.status(201).json({
       success: true,
@@ -27,6 +51,14 @@ export const createProductController = async (
       data: product,
     });
   } catch (error) {
+    if (uploadedPublicId) {
+      try {
+        await cloudinary.uploader.destroy(uploadedPublicId);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+
     const message =
       error instanceof Error ? error.message : "Failed to create product";
 
@@ -144,6 +176,8 @@ export const updateProductController = async (
   req: AuthRequest,
   res: Response
 ): Promise<void> => {
+  let uploadedPublicId: string | undefined;
+
   try {
     const userId = req.user!.id;
     const productId = req.params.productId;
@@ -156,7 +190,27 @@ export const updateProductController = async (
       return;
     }
 
-    const product = await updateProduct(userId, productId, req.body);
+    let imageUrl: string | undefined;
+    let imagePublicId: string | undefined;
+
+    if (req.file) {
+      const uploadResult = await uploadToCloudinary(
+        req.file.buffer,
+        "bongora/products"
+      );
+
+      imageUrl = uploadResult.secure_url;
+      imagePublicId = uploadResult.public_id;
+      uploadedPublicId = uploadResult.public_id;
+    }
+
+    const product = await updateProduct(
+      userId,
+      productId,
+      req.body,
+      imageUrl,
+      imagePublicId
+    );
 
     res.status(200).json({
       success: true,
@@ -164,13 +218,22 @@ export const updateProductController = async (
       data: product,
     });
   } catch (error) {
+    if (uploadedPublicId) {
+      try {
+        await cloudinary.uploader.destroy(uploadedPublicId);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+
     const message =
       error instanceof Error ? error.message : "Failed to update product";
 
     const statusCode =
       message === "Invalid user ID" ||
       message === "Invalid product ID" ||
-      message === "Add at least one product variant before publishing"
+      message === "Add at least one product variant before publishing" ||
+      message === "Product image identifier is required"
         ? 400
         : message === "Store not found" ||
           message === "Product not found" ||
