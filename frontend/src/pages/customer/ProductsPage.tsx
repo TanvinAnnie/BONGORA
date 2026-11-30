@@ -1,6 +1,15 @@
 
-import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  Link,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 
 interface ProductCategory {
   _id: string;
@@ -41,6 +50,14 @@ interface ProductApiResponse {
   };
 }
 
+interface WishlistApiResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    products: Array<string | { _id: string }>;
+  };
+}
+
 interface Filters {
   search: string;
   category: string;
@@ -65,9 +82,15 @@ const initialFilters: Filters = {
 };
 
 function ProductsPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  // Product states
   const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Filter states
   const [filters, setFilters] = useState<Filters>({
     ...initialFilters,
     search: searchParams.get("search") || "",
@@ -78,6 +101,7 @@ function ProductsPage() {
     search: searchParams.get("search") || "",
   });
 
+  // Pagination states
   const [pagination, setPagination] = useState<Pagination>({
     total: 0,
     page: 1,
@@ -86,11 +110,103 @@ function ProductsPage() {
   });
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
+  // Wishlist states
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [wishlistLoadingId, setWishlistLoadingId] = useState<string | null>(
+    null
+  );
+  const [wishlistError, setWishlistError] = useState("");
+
+  // Fetch customer wishlist
+  const fetchWishlist = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/customer/wishlist`, {
+        method: "GET",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        // Guests can browse products without logging in.
+        setWishlistIds([]);
+        return;
+      }
+
+      const result: WishlistApiResponse = await response.json();
+
+      if (result.success && Array.isArray(result.data?.products)) {
+        const ids = result.data.products
+          .map((product) =>
+            typeof product === "string" ? product : product._id
+          )
+          .filter((id): id is string => Boolean(id));
+
+        setWishlistIds(ids);
+      }
+    } catch {
+      // Wishlist loading must not block public product browsing.
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchWishlist();
+  }, [fetchWishlist]);
+
+  // Add product to wishlist
+  const handleWishlist = async (productId: string) => {
+    if (wishlistLoadingId || wishlistIds.includes(productId)) {
+      return;
+    }
+
+    try {
+      setWishlistLoadingId(productId);
+      setWishlistError("");
+
+      const response = await fetch(`${API_URL}/customer/wishlist`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({ productId }),
+      });
+
+      const result: WishlistApiResponse = await response.json();
+
+      if (response.status === 401 || response.status === 403) {
+        navigate("/login");
+        return;
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Unable to add product to wishlist."
+        );
+      }
+
+      setWishlistIds((previous) =>
+        previous.includes(productId)
+          ? previous
+          : [...previous, productId]
+      );
+    } catch (err) {
+      setWishlistError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while updating wishlist."
+      );
+    } finally {
+      setWishlistLoadingId(null);
+    }
+  };
+
+  // Fetch products
   const fetchProducts = useCallback(
-    async (page: number, activeFilters: Filters, signal: AbortSignal) => {
+    async (
+      page: number,
+      activeFilters: Filters,
+      signal: AbortSignal
+    ) => {
       try {
         setLoading(true);
         setError("");
@@ -133,14 +249,12 @@ function ProductsPage() {
           { signal }
         );
 
-        if (!response.ok) {
-          throw new Error("Unable to fetch products. Please try again.");
-        }
-
         const result: ProductApiResponse = await response.json();
 
-        if (!result.success) {
-          throw new Error(result.message || "Something went wrong.");
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Unable to fetch products."
+          );
         }
 
         setProducts(result.data.products);
@@ -151,6 +265,7 @@ function ProductsPage() {
         }
 
         setProducts([]);
+
         setError(
           err instanceof Error
             ? err.message
@@ -168,11 +283,16 @@ function ProductsPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchProducts(currentPage, appliedFilters, controller.signal);
+    void fetchProducts(
+      currentPage,
+      appliedFilters,
+      controller.signal
+    );
 
     return () => controller.abort();
   }, [currentPage, appliedFilters, fetchProducts]);
 
+  // Sync search query with URL
   useEffect(() => {
     const search = searchParams.get("search") || "";
 
@@ -189,6 +309,7 @@ function ProductsPage() {
     setCurrentPage(1);
   }, [searchParams]);
 
+  // Filter handlers
   const handleFilterChange = (
     field: keyof Filters,
     value: string
@@ -199,7 +320,9 @@ function ProductsPage() {
     }));
   };
 
-  const handleApplyFilters = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleApplyFilters = (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
     setCurrentPage(1);
@@ -219,13 +342,17 @@ function ProductsPage() {
     setSearchParams({});
   };
 
+  // Pagination handler
   const handlePageChange = (page: number) => {
     if (page < 1 || page > pagination.totalPages) {
       return;
     }
 
     setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
 
   return (
@@ -242,8 +369,8 @@ function ProductsPage() {
           </h1>
 
           <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-500 sm:text-base">
-            Discover clothing collections from different sellers and find
-            something that matches your style.
+            Discover clothing collections from different sellers and
+            find something that matches your style.
           </p>
         </div>
       </section>
@@ -265,7 +392,10 @@ function ProductsPage() {
             </button>
           </div>
 
-          <form onSubmit={handleApplyFilters} className="space-y-6">
+          <form
+            onSubmit={handleApplyFilters}
+            className="space-y-6"
+          >
             {/* Search */}
             <div>
               <label
@@ -305,8 +435,12 @@ function ProductsPage() {
                 className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#9b806b]"
               >
                 <option value="">All Categories</option>
-                <option value="men-s-fashion">Men&apos;s Fashion</option>
-                <option value="women-s-fashion">Women&apos;s Fashion</option>
+                <option value="men-s-fashion">
+                  Men&apos;s Fashion
+                </option>
+                <option value="women-s-fashion">
+                  Women&apos;s Fashion
+                </option>
               </select>
             </div>
 
@@ -440,6 +574,16 @@ function ProductsPage() {
             </span>
           </div>
 
+          {/* Wishlist Error */}
+          {wishlistError && (
+            <div
+              role="alert"
+              className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
+              {wishlistError}
+            </div>
+          )}
+
           {/* Loading */}
           {loading && (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -449,6 +593,7 @@ function ProductsPage() {
                   className="overflow-hidden rounded-xl border border-gray-100 bg-white"
                 >
                   <div className="aspect-[4/5] animate-pulse bg-gray-200" />
+
                   <div className="space-y-3 p-4">
                     <div className="h-3 w-1/3 animate-pulse rounded bg-gray-200" />
                     <div className="h-4 w-3/4 animate-pulse rounded bg-gray-200" />
@@ -459,14 +604,16 @@ function ProductsPage() {
             </div>
           )}
 
-          {/* Error */}
+          {/* Product Fetch Error */}
           {!loading && error && (
             <div className="rounded-xl border border-red-100 bg-white px-6 py-12 text-center">
               <p className="font-semibold text-red-600">
                 Unable to load products
               </p>
 
-              <p className="mt-2 text-sm text-gray-500">{error}</p>
+              <p className="mt-2 text-sm text-gray-500">
+                {error}
+              </p>
 
               <button
                 type="button"
@@ -506,44 +653,84 @@ function ProductsPage() {
           {/* Products Grid */}
           {!loading && !error && products.length > 0 && (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {products.map((product) => (
-                <article
-                  key={product._id}
-                  className="group overflow-hidden rounded-xl border border-[#eee9e3] bg-white transition hover:-translate-y-1 hover:shadow-lg"
-                >
-                  <Link
-                    to={`/products/${product._id}`}
-                    className="block"
+              {products.map((product) => {
+                const isWishlisted = wishlistIds.includes(product._id);
+                const isAdding = wishlistLoadingId === product._id;
+
+                return (
+                  <article
+                    key={product._id}
+                    className="group overflow-hidden rounded-xl border border-[#eee9e3] bg-white transition hover:-translate-y-1 hover:shadow-lg"
                   >
-                    <div className="relative aspect-[4/5] overflow-hidden bg-[#f1eee9]">
-                      <img
-                        src={product.image}
-                        alt={product.name}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                      />
+                    {/* Product Image and Wishlist Button */}
+                    <div className="relative">
+                      <Link
+                        to={`/products/${product._id}`}
+                        className="block"
+                      >
+                        <div className="relative aspect-[4/5] overflow-hidden bg-[#f1eee9]">
+                          <img
+                            src={product.image}
+                            alt={product.name}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                          />
 
-                      <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-[#725b49]">
-                        {product.category?.name || "Clothing"}
-                      </span>
+                          <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-[#725b49]">
+                            {product.category?.name || "Clothing"}
+                          </span>
+                        </div>
+                      </Link>
+
+                      {/* Wishlist Heart Button */}
+                      <button
+                        type="button"
+                        onClick={() => void handleWishlist(product._id)}
+                        disabled={isAdding || isWishlisted}
+                        aria-label={
+                          isWishlisted
+                            ? "Product already in wishlist"
+                            : "Add product to wishlist"
+                        }
+                        aria-pressed={isWishlisted}
+                        className={`absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-2xl shadow-md transition hover:scale-110 disabled:cursor-not-allowed disabled:opacity-70 ${
+                          isWishlisted
+                            ? "text-red-600"
+                            : "text-[#24211e] hover:text-red-600"
+                        }`}
+                      >
+                        {isAdding ? "…" : isWishlisted ? "♥" : "♡"}
+                      </button>
                     </div>
 
-                    <div className="p-4">
-                      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-400">
-                        {product.store?.storeName || "BONGORA Store"}
-                      </p>
+                    {/* Product Information */}
+                    <Link
+                      to={`/products/${product._id}`}
+                      className="block"
+                    >
+                      <div className="p-4">
+                        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-400">
+                          {product.store?.storeName || "BONGORA Store"}
+                        </p>
 
-                      <h3 className="line-clamp-1 text-base font-semibold text-[#24211e]">
-                        {product.name}
-                      </h3>
+                        <h3 className="line-clamp-1 text-base font-semibold text-[#24211e]">
+                          {product.name}
+                        </h3>
 
-                      <p className="mt-3 text-lg font-bold text-[#725b49]">
-                        ৳{product.price.toLocaleString("en-BD")}
+                        <p className="mt-3 text-lg font-bold text-[#725b49]">
+                          ৳{product.price.toLocaleString("en-BD")}
+                        </p>
+                      </div>
+                    </Link>
+
+                    {isWishlisted && (
+                      <p className="px-4 pb-3 text-xs font-medium text-green-700">
+                        Added to Wishlist
                       </p>
-                    </div>
-                  </Link>
-                </article>
-              ))}
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
 

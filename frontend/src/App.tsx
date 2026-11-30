@@ -1,11 +1,16 @@
 
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+
 import MainLayout from "./components/layout/MainLayout";
+
 import HomePage from "./pages/customer/HomePage";
 import ProductsPage from "./pages/customer/ProductsPage";
 import ProductDetailsPage from "./pages/customer/ProductDetailsPage";
 import StorePage from "./pages/customer/StorePage";
 import WishlistPage from "./pages/customer/WishlistPage";
+import LoginPage from "./pages/customer/LoginPage";
+import RegisterPage from "./pages/customer/RegisterPage";
+
 import "./App.css";
 
 function CartPage() {
@@ -72,6 +77,24 @@ function App() {
           element={
             <MainLayout>
               <WishlistPage />
+            </MainLayout>
+          }
+        />
+
+        <Route
+          path="/login"
+          element={
+            <MainLayout>
+              <LoginPage />
+            </MainLayout>
+          }
+        />
+
+        <Route
+          path="/register"
+          element={
+            <MainLayout>
+              <RegisterPage />
             </MainLayout>
           }
         />
