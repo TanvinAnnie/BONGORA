@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 interface ProductCategory {
   _id: string;
@@ -46,14 +46,22 @@ const API_URL =
 
 function ProductDetailsPage() {
   const { productId } = useParams<{ productId: string }>();
+  const navigate = useNavigate();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [selectedSize, setSelectedSize] = useState("");
   const [selectedColor, setSelectedColor] = useState("");
+
+  const [quantity, setQuantity] = useState(1);
+  const [addingToCart, setAddingToCart] = useState(false);
+  const [cartMessage, setCartMessage] = useState("");
+  const [cartError, setCartError] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [imageError, setImageError] = useState(false);
 
+  // Fetch Product Details
   useEffect(() => {
     if (!productId) {
       setError("Product ID is missing.");
@@ -70,6 +78,9 @@ function ProductDetailsPage() {
         setProduct(null);
         setSelectedSize("");
         setSelectedColor("");
+        setQuantity(1);
+        setCartMessage("");
+        setCartError("");
         setImageError(false);
 
         const response = await fetch(
@@ -109,23 +120,26 @@ function ProductDetailsPage() {
       }
     };
 
-    fetchProduct();
+    void fetchProduct();
 
     return () => controller.abort();
   }, [productId]);
 
+  // Available Sizes
   const availableSizes = useMemo(
     () =>
       [...new Set(product?.variants.map((variant) => variant.size) || [])],
     [product]
   );
 
+  // Available Colors
   const availableColors = useMemo(
     () =>
       [...new Set(product?.variants.map((variant) => variant.color) || [])],
     [product]
   );
 
+  // Find Selected Variant
   const matchingVariant = useMemo(() => {
     if (!product || !selectedSize || !selectedColor) {
       return null;
@@ -140,8 +154,12 @@ function ProductDetailsPage() {
     );
   }, [product, selectedSize, selectedColor]);
 
+  // Handle Size Selection
   const handleSizeChange = (size: string) => {
     setSelectedSize(size);
+    setQuantity(1);
+    setCartMessage("");
+    setCartError("");
 
     const compatibleColors = product?.variants
       .filter((variant) => variant.size === size)
@@ -156,8 +174,12 @@ function ProductDetailsPage() {
     }
   };
 
+  // Handle Color Selection
   const handleColorChange = (color: string) => {
     setSelectedColor(color);
+    setQuantity(1);
+    setCartMessage("");
+    setCartError("");
 
     const compatibleSizes = product?.variants
       .filter((variant) => variant.color === color)
@@ -172,16 +194,86 @@ function ProductDetailsPage() {
     }
   };
 
+  // Add Product to Cart
+  const handleAddToCart = async () => {
+    if (!product) {
+      return;
+    }
+
+    if (!selectedSize || !selectedColor || !matchingVariant) {
+      setCartError("Please select a valid size and color.");
+      setCartMessage("");
+      return;
+    }
+
+    if (matchingVariant.stock <= 0) {
+      setCartError("This variant is currently out of stock.");
+      setCartMessage("");
+      return;
+    }
+
+    if (quantity > matchingVariant.stock) {
+      setCartError("Requested quantity exceeds available stock.");
+      setCartMessage("");
+      return;
+    }
+
+    try {
+      setAddingToCart(true);
+      setCartError("");
+      setCartMessage("");
+
+      const response = await fetch(`${API_URL}/customer/cart/items`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          productId: product._id,
+          variantId: matchingVariant._id,
+          quantity,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (response.status === 401 || response.status === 403) {
+        navigate("/login");
+        return;
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Unable to add product to cart."
+        );
+      }
+
+      setCartMessage("Product successfully added to your cart!");
+    } catch (err) {
+      setCartError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong."
+      );
+    } finally {
+      setAddingToCart(false);
+    }
+  };
+
+  // Check Product Stock
   const allVariantsOutOfStock =
     !!product &&
     (product.variants.length === 0 ||
       product.variants.every((variant) => variant.stock <= 0));
 
+  // Loading State
   if (loading) {
     return (
       <div className="mx-auto max-w-7xl animate-pulse px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-2">
           <div className="aspect-[4/5] rounded-xl bg-gray-200" />
+
           <div className="space-y-5 py-5">
             <div className="h-5 w-1/3 rounded bg-gray-200" />
             <div className="h-9 w-3/4 rounded bg-gray-200" />
@@ -193,6 +285,7 @@ function ProductDetailsPage() {
     );
   }
 
+  // Error / Not Found State
   if (error || !product) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center px-4">
@@ -281,6 +374,7 @@ function ProductDetailsPage() {
 
             <div className="my-7 border-t border-[#e9e3dc]" />
 
+            {/* Product Description */}
             <div>
               <h2 className="mb-2 text-base font-semibold text-[#24211e]">
                 Product Description
@@ -378,6 +472,114 @@ function ProductDetailsPage() {
                   Select a size and color to check availability.
                 </p>
               )}
+            </div>
+
+            {/* Quantity Selection */}
+            <div className="mt-7">
+              <label
+                htmlFor="product-quantity"
+                className="mb-3 block text-sm font-semibold text-[#24211e]"
+              >
+                Quantity
+              </label>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={!matchingVariant || quantity <= 1}
+                  onClick={() =>
+                    setQuantity((previous) => Math.max(1, previous - 1))
+                  }
+                  className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 bg-white text-lg disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Decrease quantity"
+                >
+                  −
+                </button>
+
+                <input
+                  id="product-quantity"
+                  type="number"
+                  min={1}
+                  max={matchingVariant?.stock || 1}
+                  value={quantity}
+                  disabled={!matchingVariant || matchingVariant.stock <= 0}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+
+                    if (
+                      Number.isInteger(value) &&
+                      value >= 1 &&
+                      value <= (matchingVariant?.stock || 1)
+                    ) {
+                      setQuantity(value);
+                    }
+                  }}
+                  className="h-11 w-20 rounded-lg border border-gray-200 text-center outline-none focus:border-[#9b806b] disabled:bg-gray-100"
+                />
+
+                <button
+                  type="button"
+                  disabled={
+                    !matchingVariant ||
+                    quantity >= matchingVariant.stock
+                  }
+                  onClick={() =>
+                    setQuantity((previous) =>
+                      Math.min(
+                        matchingVariant?.stock || 1,
+                        previous + 1
+                      )
+                    )
+                  }
+                  className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 bg-white text-lg disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Increase quantity"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            {/* Cart Feedback */}
+            {cartMessage && (
+              <p
+                role="status"
+                className="mt-4 text-sm font-medium text-green-700"
+              >
+                {cartMessage}
+              </p>
+            )}
+
+            {cartError && (
+              <p
+                role="alert"
+                className="mt-4 text-sm font-medium text-red-600"
+              >
+                {cartError}
+              </p>
+            )}
+
+            {/* Cart Actions */}
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={
+                  addingToCart ||
+                  !matchingVariant ||
+                  matchingVariant.stock <= 0 ||
+                  allVariantsOutOfStock
+                }
+                className="flex-1 rounded-lg bg-[#28231f] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#51463d] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {addingToCart ? "Adding..." : "Add to Cart"}
+              </button>
+
+              <Link
+                to="/cart"
+                className="flex items-center justify-center rounded-lg border border-[#28231f] px-6 py-4 text-sm font-semibold text-[#28231f] transition hover:bg-[#28231f] hover:text-white"
+              >
+                View Cart
+              </Link>
             </div>
 
             {/* Store Information */}

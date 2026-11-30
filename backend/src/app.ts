@@ -10,6 +10,7 @@ import categoryRoutes from "./routes/category.routes";
 import productRoutes from "./routes/product.routes";
 import publicStoreRoutes from "./routes/publicStore.routes";
 import wishlistRoutes from "./routes/wishlist.routes";
+import cartRoutes from "./routes/cart.routes";
 
 const app: Application = express();
 
@@ -39,4 +40,6 @@ app.use("/api/categories", categoryRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/stores", publicStoreRoutes);
 app.use("/api/customer/wishlist", wishlistRoutes);
+app.use("/api/customer/cart", cartRoutes);
+
 export default app;

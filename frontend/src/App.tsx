@@ -8,115 +8,38 @@ import ProductsPage from "./pages/customer/ProductsPage";
 import ProductDetailsPage from "./pages/customer/ProductDetailsPage";
 import StorePage from "./pages/customer/StorePage";
 import WishlistPage from "./pages/customer/WishlistPage";
+import CartPage from "./pages/customer/CartPage";
 import LoginPage from "./pages/customer/LoginPage";
 import RegisterPage from "./pages/customer/RegisterPage";
 
-import "./App.css";
-
-function CartPage() {
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-20">
-      Shopping Cart
-    </div>
-  );
-}
-
-function NotFoundPage() {
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center px-4">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold text-gray-900">404</h1>
-        <p className="mt-3 text-gray-500">Page Not Found</p>
-      </div>
-    </div>
-  );
-}
+import NotFoundPage from "./pages/errors/NotFoundPage";
 
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <MainLayout>
-              <HomePage />
-            </MainLayout>
-          }
-        />
+      <MainLayout>
+        <Routes>
+          {/* Customer storefront */}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/products" element={<ProductsPage />} />
+          <Route
+            path="/products/:productId"
+            element={<ProductDetailsPage />}
+          />
+          <Route path="/stores/:storeSlug" element={<StorePage />} />
 
-        <Route
-          path="/products"
-          element={
-            <MainLayout>
-              <ProductsPage />
-            </MainLayout>
-          }
-        />
+          {/* Customer shopping */}
+          <Route path="/wishlist" element={<WishlistPage />} />
+          <Route path="/cart" element={<CartPage />} />
 
-        <Route
-          path="/products/:productId"
-          element={
-            <MainLayout>
-              <ProductDetailsPage />
-            </MainLayout>
-          }
-        />
+          {/* Authentication */}
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
 
-        <Route
-          path="/stores/:storeSlug"
-          element={
-            <MainLayout>
-              <StorePage />
-            </MainLayout>
-          }
-        />
-
-        <Route
-          path="/wishlist"
-          element={
-            <MainLayout>
-              <WishlistPage />
-            </MainLayout>
-          }
-        />
-
-        <Route
-          path="/login"
-          element={
-            <MainLayout>
-              <LoginPage />
-            </MainLayout>
-          }
-        />
-
-        <Route
-          path="/register"
-          element={
-            <MainLayout>
-              <RegisterPage />
-            </MainLayout>
-          }
-        />
-
-        <Route
-          path="/cart"
-          element={
-            <MainLayout>
-              <CartPage />
-            </MainLayout>
-          }
-        />
-
-        <Route
-          path="*"
-          element={
-            <MainLayout>
-              <NotFoundPage />
-            </MainLayout>
-          }
-        />
-      </Routes>
+          {/* Not found */}
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </MainLayout>
     </BrowserRouter>
   );
 }
