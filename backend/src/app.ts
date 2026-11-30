@@ -8,6 +8,8 @@ import adminRoutes from "./routes/admin.routes";
 import sellerRoutes from "./routes/seller.routes";
 import categoryRoutes from "./routes/category.routes";
 import productRoutes from "./routes/product.routes";
+import publicStoreRoutes from "./routes/publicStore.routes";
+import wishlistRoutes from "./routes/wishlist.routes";
 
 const app: Application = express();
 
@@ -23,7 +25,6 @@ app.use(
 
 app.use(cookieParser());
 
-// API Health Check
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -31,11 +32,11 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// Application Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/seller", sellerRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/products", productRoutes);
-
+app.use("/api/stores", publicStoreRoutes);
+app.use("/api/customer/wishlist", wishlistRoutes);
 export default app;

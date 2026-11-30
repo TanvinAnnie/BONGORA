@@ -2,29 +2,18 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import MainLayout from "./components/layout/MainLayout";
 import HomePage from "./pages/customer/HomePage";
+import ProductsPage from "./pages/customer/ProductsPage";
+import ProductDetailsPage from "./pages/customer/ProductDetailsPage";
+import StorePage from "./pages/customer/StorePage";
+import WishlistPage from "./pages/customer/WishlistPage";
 import "./App.css";
 
-// Temporary pages.
-// এগুলো পরবর্তী ধাপে আলাদা Page files-এ নেওয়া হবে।
-
-function ProductsPage() {
-  return <div className="mx-auto max-w-7xl px-4 py-20">All Products</div>;
-}
-
-function ProductDetailsPage() {
-  return <div className="mx-auto max-w-7xl px-4 py-20">Product Details</div>;
-}
-
-function StorePage() {
-  return <div className="mx-auto max-w-7xl px-4 py-20">Store Details</div>;
-}
-
-function WishlistPage() {
-  return <div className="mx-auto max-w-7xl px-4 py-20">My Wishlist</div>;
-}
-
 function CartPage() {
-  return <div className="mx-auto max-w-7xl px-4 py-20">Shopping Cart</div>;
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-20">
+      Shopping Cart
+    </div>
+  );
 }
 
 function NotFoundPage() {
