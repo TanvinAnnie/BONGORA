@@ -13,6 +13,7 @@ export interface IStore extends Document {
   banner?: string;
   contactPhone: string;
   businessAddress: string;
+  deliveryCharge: number;
   status: StoreStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -79,6 +80,13 @@ const storeSchema = new Schema<IStore>(
       required: true,
       trim: true,
       maxlength: 500,
+    },
+
+    deliveryCharge: {
+      type: Number,
+      required: true,
+      min: 0,
+      default: 0,
     },
 
     status: {

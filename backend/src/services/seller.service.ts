@@ -2,7 +2,9 @@
 import mongoose from "mongoose";
 import SellerApplication from "../models/SellerApplication";
 import User from "../models/User";
+import Store from "../models/Store";
 import { SellerApplicationInput } from "../validations/seller.validation";
+import { UpdateStoreInput } from "../validations/store.validation";
 
 // Submit Seller Application
 export const submitSellerApplication = async (
@@ -49,9 +51,7 @@ export const submitSellerApplication = async (
 };
 
 // Get Current User's Seller Applications
-export const getMySellerApplications = async (
-  userId: string
-) => {
+export const getMySellerApplications = async (userId: string) => {
   if (!mongoose.Types.ObjectId.isValid(userId)) {
     throw new Error("Invalid user ID");
   }
@@ -62,9 +62,6 @@ export const getMySellerApplications = async (
 
   return applications;
 };
-
-
-import Store from "../models/Store";
 
 // Get Seller's Own Store
 export const getMyStore = async (userId: string) => {
@@ -86,12 +83,7 @@ export const getMyStore = async (userId: string) => {
 // Update Seller's Own Store
 export const updateMyStore = async (
   userId: string,
-  data: {
-    storeName?: string;
-    description?: string;
-    contactPhone?: string;
-    businessAddress?: string;
-  }
+  data: UpdateStoreInput
 ) => {
   if (!mongoose.Types.ObjectId.isValid(userId)) {
     throw new Error("Invalid user ID");
@@ -125,8 +117,11 @@ export const updateMyStore = async (
     store.businessAddress = data.businessAddress;
   }
 
+  if (data.deliveryCharge !== undefined) {
+    store.deliveryCharge = data.deliveryCharge;
+  }
+
   await store.save();
 
   return store;
 };
-
