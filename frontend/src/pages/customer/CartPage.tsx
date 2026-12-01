@@ -59,6 +59,13 @@ function CartPage() {
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
 
+  // Notify Navbar to refresh its cart and wishlist counts.
+  const notifyCustomerDataChanged = () => {
+    window.dispatchEvent(
+      new Event("bongora:customer-data-changed"),
+    );
+  };
+
   const fetchCart = useCallback(async (signal?: AbortSignal) => {
     try {
       setLoading(true);
@@ -89,7 +96,7 @@ function CartPage() {
       setError(
         err instanceof Error
           ? err.message
-          : "Something went wrong while loading your cart."
+          : "Something went wrong while loading your cart.",
       );
     } finally {
       if (!signal?.aborted) {
@@ -110,22 +117,22 @@ function CartPage() {
     return (cart?.items || []).reduce(
       (total, item) =>
         total + item.product.price * item.quantity,
-      0
+      0,
     );
   }, [cart]);
 
   const totalItems = useMemo(() => {
     return (cart?.items || []).reduce(
       (total, item) => total + item.quantity,
-      0
+      0,
     );
   }, [cart]);
 
   const updateQuantity = async (
     variantId: string,
-    quantity: number
+    quantity: number,
   ) => {
-    if (updatingId) return;
+    if (updatingId || removingId || clearing) return;
 
     try {
       setUpdatingId(variantId);
@@ -140,7 +147,7 @@ function CartPage() {
           },
           credentials: "include",
           body: JSON.stringify({ quantity }),
-        }
+        },
       );
 
       if (response.status === 401 || response.status === 403) {
@@ -152,16 +159,19 @@ function CartPage() {
 
       if (!response.ok || !result.success) {
         throw new Error(
-          result.message || "Unable to update item quantity."
+          result.message || "Unable to update item quantity.",
         );
       }
 
       setCart(result.data);
+
+      // Update Navbar immediately after quantity change.
+      notifyCustomerDataChanged();
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to update quantity."
+          : "Unable to update quantity.",
       );
     } finally {
       setUpdatingId(null);
@@ -169,7 +179,7 @@ function CartPage() {
   };
 
   const removeItem = async (variantId: string) => {
-    if (removingId) return;
+    if (removingId || updatingId || clearing) return;
 
     try {
       setRemovingId(variantId);
@@ -180,7 +190,7 @@ function CartPage() {
         {
           method: "DELETE",
           credentials: "include",
-        }
+        },
       );
 
       if (response.status === 401 || response.status === 403) {
@@ -192,16 +202,19 @@ function CartPage() {
 
       if (!response.ok || !result.success) {
         throw new Error(
-          result.message || "Unable to remove this product."
+          result.message || "Unable to remove this product.",
         );
       }
 
       setCart(result.data);
+
+      // Update Navbar immediately after removing an item.
+      notifyCustomerDataChanged();
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to remove product."
+          : "Unable to remove product.",
       );
     } finally {
       setRemovingId(null);
@@ -209,10 +222,17 @@ function CartPage() {
   };
 
   const clearCart = async () => {
-    if (clearing || !cart?.items.length) return;
+    if (
+      clearing ||
+      updatingId ||
+      removingId ||
+      !cart?.items.length
+    ) {
+      return;
+    }
 
     const confirmed = window.confirm(
-      "Are you sure you want to remove all items from your cart?"
+      "Are you sure you want to remove all items from your cart?",
     );
 
     if (!confirmed) return;
@@ -238,9 +258,12 @@ function CartPage() {
       }
 
       setCart(result.data);
+
+      // Update Navbar immediately after clearing the cart.
+      notifyCustomerDataChanged();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to clear cart."
+        err instanceof Error ? err.message : "Unable to clear cart.",
       );
     } finally {
       setClearing(false);
@@ -322,7 +345,7 @@ function CartPage() {
           <button
             type="button"
             onClick={() => void clearCart()}
-            disabled={clearing}
+            disabled={clearing || Boolean(updatingId) || Boolean(removingId)}
             className="text-sm font-semibold text-red-600 transition hover:text-red-700 disabled:opacity-50"
           >
             {clearing ? "Clearing..." : "Clear Cart"}
@@ -424,7 +447,7 @@ function CartPage() {
                             onClick={() =>
                               void updateQuantity(
                                 variantId,
-                                item.quantity - 1
+                                item.quantity - 1,
                               )
                             }
                             className="h-9 w-9 text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"
@@ -447,7 +470,7 @@ function CartPage() {
                             onClick={() =>
                               void updateQuantity(
                                 variantId,
-                                item.quantity + 1
+                                item.quantity + 1,
                               )
                             }
                             className="h-9 w-9 text-lg text-gray-600 hover:bg-gray-100 disabled:opacity-30"

@@ -1,12 +1,123 @@
 
-import { useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
+
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
+interface WishlistResponse {
+  data?: {
+    products?: unknown[];
+  };
+  products?: unknown[];
+}
+
+interface CartItem {
+  quantity?: number;
+}
+
+interface CartResponse {
+  data?: {
+    items?: CartItem[];
+  };
+  items?: CartItem[];
+}
 
 function Navbar() {
   const [search, setSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [wishlistCount, setWishlistCount] = useState(0);
+  const [cartCount, setCartCount] = useState(0);
 
   const navigate = useNavigate();
+
+  const fetchCustomerCounts = useCallback(async () => {
+    try {
+      const [wishlistResponse, cartResponse] = await Promise.all([
+        fetch(`${API_URL}/customer/wishlist`, {
+          method: "GET",
+          credentials: "include",
+        }),
+        fetch(`${API_URL}/customer/cart`, {
+          method: "GET",
+          credentials: "include",
+        }),
+      ]);
+
+      if (wishlistResponse.ok) {
+        const wishlistData: WishlistResponse =
+          await wishlistResponse.json();
+
+        const products =
+          wishlistData.data?.products ??
+          wishlistData.products ??
+          [];
+
+        setWishlistCount(products.length);
+      } else if (
+        wishlistResponse.status === 401 ||
+        wishlistResponse.status === 403
+      ) {
+        setWishlistCount(0);
+      }
+
+      if (cartResponse.ok) {
+        const cartData: CartResponse = await cartResponse.json();
+
+        const items =
+          cartData.data?.items ??
+          cartData.items ??
+          [];
+
+        const totalQuantity = items.reduce(
+          (total, item) => total + (item.quantity ?? 0),
+          0,
+        );
+
+        setCartCount(totalQuantity);
+      } else if (
+        cartResponse.status === 401 ||
+        cartResponse.status === 403
+      ) {
+        setCartCount(0);
+      }
+    } catch (error) {
+      console.error("Failed to fetch customer counts:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCustomerCounts();
+
+    const handleFocus = () => {
+      fetchCustomerCounts();
+    };
+
+    const handleCustomerDataChange = () => {
+      fetchCustomerCounts();
+    };
+
+    window.addEventListener("focus", handleFocus);
+
+    window.addEventListener(
+      "bongora:customer-data-changed",
+      handleCustomerDataChange,
+    );
+
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+
+      window.removeEventListener(
+        "bongora:customer-data-changed",
+        handleCustomerDataChange,
+      );
+    };
+  }, [fetchCustomerCounts]);
 
   const handleSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -23,7 +134,6 @@ function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-gray-100 bg-white">
       <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
-
         {/* Brand Logo */}
         <Link to="/" className="shrink-0">
           <span className="text-2xl font-black tracking-[0.18em] text-[#171717]">
@@ -86,11 +196,11 @@ function Navbar() {
 
         {/* Action Icons */}
         <div className="flex shrink-0 items-center gap-4 sm:gap-5">
-
+          {/* Wishlist */}
           <Link
             to="/wishlist"
-            aria-label="Wishlist"
-            className="text-gray-800 transition hover:text-gray-500"
+            aria-label={`Wishlist, ${wishlistCount} items`}
+            className="relative text-gray-800 transition hover:text-gray-500"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -104,12 +214,19 @@ function Navbar() {
             >
               <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
             </svg>
+
+            {wishlistCount > 0 && (
+              <span className="absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-black px-1 text-[10px] font-semibold text-white">
+                {wishlistCount > 99 ? "99+" : wishlistCount}
+              </span>
+            )}
           </Link>
 
+          {/* Shopping Cart */}
           <Link
             to="/cart"
-            aria-label="Shopping cart"
-            className="text-gray-800 transition hover:text-gray-500"
+            aria-label={`Shopping cart, ${cartCount} items`}
+            className="relative text-gray-800 transition hover:text-gray-500"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -124,6 +241,12 @@ function Navbar() {
               <path d="M5 8h14l1 13H4L5 8Z" />
               <path d="M9 8V6a3 3 0 0 1 6 0v2" />
             </svg>
+
+            {cartCount > 0 && (
+              <span className="absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-black px-1 text-[10px] font-semibold text-white">
+                {cartCount > 99 ? "99+" : cartCount}
+              </span>
+            )}
           </Link>
 
           {/* Mobile Menu Button */}
@@ -166,7 +289,10 @@ function Navbar() {
       {/* Mobile Menu */}
       {menuOpen && (
         <div className="border-t border-gray-100 bg-white px-5 py-5 lg:hidden">
-          <form onSubmit={handleSearch} className="mb-5 flex items-center rounded-full border border-gray-200 bg-gray-50 px-4 py-3">
+          <form
+            onSubmit={handleSearch}
+            className="mb-5 flex items-center rounded-full border border-gray-200 bg-gray-50 px-4 py-3"
+          >
             <input
               type="search"
               value={search}
@@ -191,24 +317,46 @@ function Navbar() {
           </form>
 
           <div className="flex flex-col gap-4">
-            <Link to="/" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+            <Link
+              to="/"
+              onClick={() => setMenuOpen(false)}
+              className="text-sm font-medium text-gray-800"
+            >
               Home
             </Link>
 
-            <Link to="/products" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+            <Link
+              to="/products"
+              onClick={() => setMenuOpen(false)}
+              className="text-sm font-medium text-gray-800"
+            >
               Shop
             </Link>
 
-            <a href="/#collections" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+            <a
+              href="/#collections"
+              onClick={() => setMenuOpen(false)}
+              className="text-sm font-medium text-gray-800"
+            >
               Collections
             </a>
 
-            <Link to="/wishlist" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+            <Link
+              to="/wishlist"
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center justify-between text-sm font-medium text-gray-800"
+            >
               My Wishlist
+              <span>{wishlistCount}</span>
             </Link>
 
-            <Link to="/cart" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-gray-800">
+            <Link
+              to="/cart"
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center justify-between text-sm font-medium text-gray-800"
+            >
               Shopping Cart
+              <span>{cartCount}</span>
             </Link>
           </div>
         </div>

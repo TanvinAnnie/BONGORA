@@ -250,6 +250,11 @@ function ProductDetailsPage() {
       }
 
       setCartMessage("Product successfully added to your cart!");
+
+      // Immediately update Navbar Cart Count
+      window.dispatchEvent(
+        new Event("bongora:customer-data-changed")
+      );
     } catch (err) {
       setCartError(
         err instanceof Error

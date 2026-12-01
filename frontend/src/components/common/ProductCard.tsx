@@ -31,7 +31,7 @@ function ProductCard({ product }: ProductCardProps) {
   const [error, setError] = useState("");
 
   const handleWishlist = async () => {
-    if (loading) return;
+    if (loading || isWishlisted) return;
 
     try {
       setLoading(true);
@@ -48,7 +48,7 @@ function ProductCard({ product }: ProductCardProps) {
           body: JSON.stringify({
             productId: product.id,
           }),
-        }
+        },
       );
 
       const result: WishlistApiResponse = await response.json();
@@ -60,16 +60,21 @@ function ProductCard({ product }: ProductCardProps) {
 
       if (!response.ok || !result.success) {
         throw new Error(
-          result.message || "Unable to update wishlist."
+          result.message || "Unable to update wishlist.",
         );
       }
 
       setIsWishlisted(true);
+
+      // Notify Navbar to refresh customer counts.
+      window.dispatchEvent(
+        new Event("bongora:customer-data-changed"),
+      );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Something went wrong."
+          : "Something went wrong.",
       );
     } finally {
       setLoading(false);

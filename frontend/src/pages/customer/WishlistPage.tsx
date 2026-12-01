@@ -58,7 +58,7 @@ function WishlistPage() {
       setError(
         err instanceof Error
           ? err.message
-          : "Something went wrong while loading wishlist."
+          : "Something went wrong while loading wishlist.",
       );
     } finally {
       setLoading(false);
@@ -70,6 +70,8 @@ function WishlistPage() {
   }, [fetchWishlist]);
 
   const handleRemove = async (productId: string) => {
+    if (removingId) return;
+
     try {
       setRemovingId(productId);
       setError("");
@@ -79,7 +81,7 @@ function WishlistPage() {
         {
           method: "DELETE",
           credentials: "include",
-        }
+        },
       );
 
       const result = await response.json();
@@ -88,14 +90,20 @@ function WishlistPage() {
         throw new Error(result.message || "Failed to remove product");
       }
 
+      // Update Wishlist UI immediately.
       setProducts((currentProducts) =>
-        currentProducts.filter((product) => product._id !== productId)
+        currentProducts.filter((product) => product._id !== productId),
+      );
+
+      // Notify Navbar to refresh customer counts immediately.
+      window.dispatchEvent(
+        new Event("bongora:customer-data-changed"),
       );
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to remove product from wishlist."
+          : "Unable to remove product from wishlist.",
       );
     } finally {
       setRemovingId(null);
@@ -129,6 +137,7 @@ function WishlistPage() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.25em] text-stone-500">
             Your personal collection
           </p>
+
           <h1 className="text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">
             My Wishlist
           </h1>
@@ -145,6 +154,7 @@ function WishlistPage() {
           className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
           {error}
+
           <button
             type="button"
             onClick={() => void fetchWishlist()}

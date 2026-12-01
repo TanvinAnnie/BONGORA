@@ -114,7 +114,7 @@ function ProductsPage() {
   // Wishlist states
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [wishlistLoadingId, setWishlistLoadingId] = useState<string | null>(
-    null
+    null,
   );
   const [wishlistError, setWishlistError] = useState("");
 
@@ -127,7 +127,6 @@ function ProductsPage() {
       });
 
       if (!response.ok) {
-        // Guests can browse products without logging in.
         setWishlistIds([]);
         return;
       }
@@ -137,7 +136,7 @@ function ProductsPage() {
       if (result.success && Array.isArray(result.data?.products)) {
         const ids = result.data.products
           .map((product) =>
-            typeof product === "string" ? product : product._id
+            typeof product === "string" ? product : product._id,
           )
           .filter((id): id is string => Boolean(id));
 
@@ -180,20 +179,25 @@ function ProductsPage() {
 
       if (!response.ok || !result.success) {
         throw new Error(
-          result.message || "Unable to add product to wishlist."
+          result.message || "Unable to add product to wishlist.",
         );
       }
 
       setWishlistIds((previous) =>
         previous.includes(productId)
           ? previous
-          : [...previous, productId]
+          : [...previous, productId],
+      );
+
+      // Immediately refresh Navbar wishlist and cart counts.
+      window.dispatchEvent(
+        new Event("bongora:customer-data-changed"),
       );
     } catch (err) {
       setWishlistError(
         err instanceof Error
           ? err.message
-          : "Something went wrong while updating wishlist."
+          : "Something went wrong while updating wishlist.",
       );
     } finally {
       setWishlistLoadingId(null);
@@ -205,7 +209,7 @@ function ProductsPage() {
     async (
       page: number,
       activeFilters: Filters,
-      signal: AbortSignal
+      signal: AbortSignal,
     ) => {
       try {
         setLoading(true);
@@ -246,14 +250,14 @@ function ProductsPage() {
 
         const response = await fetch(
           `${API_URL}/products?${query.toString()}`,
-          { signal }
+          { signal },
         );
 
         const result: ProductApiResponse = await response.json();
 
         if (!response.ok || !result.success) {
           throw new Error(
-            result.message || "Unable to fetch products."
+            result.message || "Unable to fetch products.",
           );
         }
 
@@ -269,7 +273,7 @@ function ProductsPage() {
         setError(
           err instanceof Error
             ? err.message
-            : "Something went wrong while loading products."
+            : "Something went wrong while loading products.",
         );
       } finally {
         if (!signal.aborted) {
@@ -277,7 +281,7 @@ function ProductsPage() {
         }
       }
     },
-    []
+    [],
   );
 
   useEffect(() => {
@@ -286,7 +290,7 @@ function ProductsPage() {
     void fetchProducts(
       currentPage,
       appliedFilters,
-      controller.signal
+      controller.signal,
     );
 
     return () => controller.abort();
@@ -312,7 +316,7 @@ function ProductsPage() {
   // Filter handlers
   const handleFilterChange = (
     field: keyof Filters,
-    value: string
+    value: string,
   ) => {
     setFilters((previous) => ({
       ...previous,
@@ -321,7 +325,7 @@ function ProductsPage() {
   };
 
   const handleApplyFilters = (
-    event: FormEvent<HTMLFormElement>
+    event: FormEvent<HTMLFormElement>,
   ) => {
     event.preventDefault();
 
@@ -349,6 +353,7 @@ function ProductsPage() {
     }
 
     setCurrentPage(page);
+
     window.scrollTo({
       top: 0,
       behavior: "smooth",
@@ -750,7 +755,7 @@ function ProductsPage() {
 
                 {Array.from(
                   { length: pagination.totalPages },
-                  (_, index) => index + 1
+                  (_, index) => index + 1,
                 ).map((page) => (
                   <button
                     key={page}
