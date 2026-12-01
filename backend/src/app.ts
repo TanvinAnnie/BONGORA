@@ -11,6 +11,8 @@ import productRoutes from "./routes/product.routes";
 import publicStoreRoutes from "./routes/publicStore.routes";
 import wishlistRoutes from "./routes/wishlist.routes";
 import cartRoutes from "./routes/cart.routes";
+import addressRoutes from "./routes/address.routes";
+import checkoutRoutes from "./routes/checkout.routes";
 
 const app: Application = express();
 
@@ -41,5 +43,7 @@ app.use("/api/products", productRoutes);
 app.use("/api/stores", publicStoreRoutes);
 app.use("/api/customer/wishlist", wishlistRoutes);
 app.use("/api/customer/cart", cartRoutes);
+app.use("/api/customer/addresses", addressRoutes);
+app.use("/api/customer/checkout", checkoutRoutes);
 
 export default app;

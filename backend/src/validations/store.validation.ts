@@ -29,6 +29,12 @@ export const updateStoreSchema = z
       .min(5, "Address must be at least 5 characters")
       .max(500, "Address cannot exceed 500 characters")
       .optional(),
+
+    deliveryCharge: z
+      .number()
+      .finite("Delivery charge must be a valid number")
+      .min(0, "Delivery charge cannot be negative")
+      .optional(),
   })
   .refine(
     (data) => Object.values(data).some((value) => value !== undefined),
