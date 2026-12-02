@@ -1,7 +1,6 @@
 
 import mongoose from "mongoose";
 import Order from "../models/Order";
-import SellerOrder from "../models/SellerOrder";
 import Payment from "../models/Payment";
 
 interface OrderQueryOptions {
