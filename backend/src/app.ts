@@ -17,6 +17,7 @@ import orderRoutes from "./routes/order.routes";
 import orderReadRoutes from "./routes/orderRead.routes";
 import sellerOrderReadRoutes from "./routes/sellerOrderRead.routes";
 import sellerOrderStatusRoutes from "./routes/sellerOrderStatus.routes";
+import paymentRoutes from "./routes/payment.routes";
 
 const app: Application = express();
 
@@ -53,5 +54,6 @@ app.use("/api/customer/orders", orderRoutes);
 app.use("/api/customer/orders", orderReadRoutes);
 app.use("/api/seller/orders", sellerOrderReadRoutes);
 app.use("/api/seller/orders", sellerOrderStatusRoutes);
+app.use("/api/customer/payments", paymentRoutes);
 
 export default app;
