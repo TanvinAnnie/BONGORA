@@ -13,6 +13,7 @@ import wishlistRoutes from "./routes/wishlist.routes";
 import cartRoutes from "./routes/cart.routes";
 import addressRoutes from "./routes/address.routes";
 import checkoutRoutes from "./routes/checkout.routes";
+import orderRoutes from "./routes/order.routes";
 
 const app: Application = express();
 
@@ -45,5 +46,6 @@ app.use("/api/customer/wishlist", wishlistRoutes);
 app.use("/api/customer/cart", cartRoutes);
 app.use("/api/customer/addresses", addressRoutes);
 app.use("/api/customer/checkout", checkoutRoutes);
+app.use("/api/customer/orders", orderRoutes);
 
 export default app;
