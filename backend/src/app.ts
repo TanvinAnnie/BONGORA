@@ -19,6 +19,8 @@ import sellerOrderReadRoutes from "./routes/sellerOrderRead.routes";
 import sellerOrderStatusRoutes from "./routes/sellerOrderStatus.routes";
 import paymentRoutes from "./routes/payment.routes";
 
+import errorHandler from "./middlewares/errorHandler.middleware";
+
 const app: Application = express();
 
 app.use(express.json());
@@ -55,5 +57,8 @@ app.use("/api/customer/orders", orderReadRoutes);
 app.use("/api/seller/orders", sellerOrderReadRoutes);
 app.use("/api/seller/orders", sellerOrderStatusRoutes);
 app.use("/api/customer/payments", paymentRoutes);
+
+// Global error handler — must remain after all routes.
+app.use(errorHandler);
 
 export default app;

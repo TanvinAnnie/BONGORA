@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { authenticate } from "../middlewares/auth.middleware";
 import { authorizeRoles } from "../middlewares/role.middleware";
+import adminPaymentRoutes from "./adminPayment.routes";
 
 import {
   approveSeller,
@@ -146,6 +147,13 @@ router.delete(
   authenticate,
   authorizeRoles("admin"),
   deleteAdminProductController
+);
+
+// Payment Management
+
+router.use(
+  "/payments",
+  adminPaymentRoutes
 );
 
 export default router;

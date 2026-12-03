@@ -5,6 +5,11 @@ import { randomBytes } from "crypto";
 import Payment from "../models/Payment";
 import Order from "../models/Order";
 
+// Create a Consistent Application Error
+const createError = (message: string, statusCode: number): Error => {
+  return Object.assign(new Error(message), { statusCode });
+};
+
 // Allow Simulated Payments Only in Explicit Test Mode
 const ensureSimulatedPaymentsEnabled = (): void => {
   const isEnabled =
@@ -12,8 +17,9 @@ const ensureSimulatedPaymentsEnabled = (): void => {
     process.env.ENABLE_SIMULATED_PAYMENTS === "true";
 
   if (!isEnabled) {
-    throw new Error(
-      "Simulated payments are disabled in this environment."
+    throw createError(
+      "Simulated payments are disabled in this environment.",
+      403
     );
   }
 };
@@ -35,7 +41,7 @@ const validateObjectId = (
   fieldName: string
 ): void => {
   if (!Types.ObjectId.isValid(id)) {
-    throw new Error(`Invalid ${fieldName}.`);
+    throw createError(`Invalid ${fieldName}.`, 400);
   }
 };
 
@@ -70,7 +76,7 @@ export const getMyPaymentById = async (
   );
 
   if (!payment) {
-    throw new Error("Payment not found.");
+    throw createError("Payment not found.", 404);
   }
 
   return payment;
@@ -81,9 +87,8 @@ export const retryPayment = async (
   customerId: string,
   orderId: string
 ) => {
+  ensureSimulatedPaymentsEnabled();
 
-     ensureSimulatedPaymentsEnabled();
-     
   validateObjectId(customerId, "customer ID");
   validateObjectId(orderId, "order ID");
 
@@ -103,13 +108,14 @@ export const retryPayment = async (
       }).session(session);
 
       if (!order) {
-        throw new Error("Order not found.");
+        throw createError("Order not found.", 404);
       }
 
       // 2. Only Simulated Payments Can Be Retried
       if (order.paymentMethod !== "simulated") {
-        throw new Error(
-          "Only simulated payments can be retried through this process."
+        throw createError(
+          "Only simulated payments can be retried through this process.",
+          409
         );
       }
 
@@ -118,15 +124,17 @@ export const retryPayment = async (
         order.status === "cancelled" ||
         order.status === "returned"
       ) {
-        throw new Error(
-          "Payment cannot be retried for this order."
+        throw createError(
+          "Payment cannot be retried for this order.",
+          409
         );
       }
 
       // 4. Only Failed Payments Can Be Retried
       if (order.paymentStatus !== "failed") {
-        throw new Error(
-          "Only failed payments can be retried."
+        throw createError(
+          "Only failed payments can be retried.",
+          409
         );
       }
 
@@ -139,8 +147,9 @@ export const retryPayment = async (
         .session(session);
 
       if (!latestPayment || latestPayment.status !== "failed") {
-        throw new Error(
-          "The latest payment attempt is not eligible for retry."
+        throw createError(
+          "The latest payment attempt is not eligible for retry.",
+          409
         );
       }
 
@@ -175,8 +184,9 @@ export const retryPayment = async (
       );
 
       if (orderUpdate.modifiedCount !== 1) {
-        throw new Error(
-          "Unable to update order payment status."
+        throw createError(
+          "Unable to update order payment status.",
+          409
         );
       }
 
@@ -184,7 +194,10 @@ export const retryPayment = async (
     });
 
     if (!createdPayment) {
-      throw new Error("Unable to create payment attempt.");
+      throw createError(
+        "Unable to create payment attempt.",
+        500
+      );
     }
 
     return createdPayment;
@@ -207,7 +220,10 @@ export const simulatePayment = async (
 
   // 2. Validate Outcome
   if (!["success", "failure"].includes(outcome)) {
-    throw new Error("Invalid simulated payment outcome.");
+    throw createError(
+      "Invalid simulated payment outcome.",
+      400
+    );
   }
 
   const customerObjectId = new Types.ObjectId(customerId);
@@ -226,20 +242,22 @@ export const simulatePayment = async (
       }).session(session);
 
       if (!payment) {
-        throw new Error("Payment not found.");
+        throw createError("Payment not found.", 404);
       }
 
       // 4. Only Simulated Payments Are Supported
       if (payment.paymentMethod !== "simulated") {
-        throw new Error(
-          "This payment cannot use simulated processing."
+        throw createError(
+          "This payment cannot use simulated processing.",
+          409
         );
       }
 
       // 5. Prevent Duplicate Processing
       if (payment.status !== "pending") {
-        throw new Error(
-          "This payment attempt has already been processed."
+        throw createError(
+          "This payment attempt has already been processed.",
+          409
         );
       }
 
@@ -252,8 +270,9 @@ export const simulatePayment = async (
       }).session(session);
 
       if (!order) {
-        throw new Error(
-          "The associated order is not eligible for payment processing."
+        throw createError(
+          "The associated order is not eligible for payment processing.",
+          409
         );
       }
 
@@ -268,8 +287,9 @@ export const simulatePayment = async (
         !latestPayment ||
         !latestPayment._id.equals(payment._id)
       ) {
-        throw new Error(
-          "Only the latest payment attempt can be processed."
+        throw createError(
+          "Only the latest payment attempt can be processed.",
+          409
         );
       }
 
@@ -301,8 +321,9 @@ export const simulatePayment = async (
       );
 
       if (paymentUpdate.modifiedCount !== 1) {
-        throw new Error(
-          "Payment has already been processed."
+        throw createError(
+          "Payment has already been processed.",
+          409
         );
       }
 
@@ -322,8 +343,9 @@ export const simulatePayment = async (
       );
 
       if (orderUpdate.modifiedCount !== 1) {
-        throw new Error(
-          "Unable to synchronize order payment status."
+        throw createError(
+          "Unable to synchronize order payment status.",
+          409
         );
       }
 
@@ -334,7 +356,10 @@ export const simulatePayment = async (
     });
 
     if (!updatedPayment) {
-      throw new Error("Unable to process simulated payment.");
+      throw createError(
+        "Unable to process simulated payment.",
+        500
+      );
     }
 
     return updatedPayment;
