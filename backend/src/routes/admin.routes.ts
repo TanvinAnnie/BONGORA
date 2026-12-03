@@ -3,6 +3,8 @@ import { Router } from "express";
 import { authenticate } from "../middlewares/auth.middleware";
 import { authorizeRoles } from "../middlewares/role.middleware";
 import adminPaymentRoutes from "./adminPayment.routes";
+import adminCouponRoutes from "./adminCoupon.routes";
+
 
 import {
   approveSeller,
@@ -154,6 +156,13 @@ router.delete(
 router.use(
   "/payments",
   adminPaymentRoutes
+);
+
+// Coupon Management
+
+router.use(
+  "/coupons",
+  adminCouponRoutes
 );
 
 export default router;

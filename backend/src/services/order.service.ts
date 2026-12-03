@@ -12,6 +12,8 @@ import Address from "../models/Address";
 import Product from "../models/Product";
 import ProductVariant from "../models/ProductVariant";
 import Store from "../models/Store";
+import Coupon from "../models/Coupon";
+import CouponUsage from "../models/CouponUsage";
 
 import { CheckoutInput } from "../validations/checkout.validation";
 
@@ -22,8 +24,14 @@ interface SellerOrderGroup {
   sellerId: Types.ObjectId;
   items: ISellerOrderItem[];
   subtotal: number;
+  eligibleSubtotal: number;
   deliveryCharge: number;
 }
+
+// Round Monetary Values to Two Decimal Places
+const roundMoney = (amount: number): number => {
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
+};
 
 // Generate Unique Order Number
 const generateOrderNumber = (): string => {
@@ -31,6 +39,93 @@ const generateOrderNumber = (): string => {
   const random = randomBytes(4).toString("hex").toUpperCase();
 
   return `BONGO-${timestamp}-${random}`;
+};
+
+// Calculate Discount for Coupon
+const calculateCouponDiscount = (
+  eligibleAmount: number,
+  discountType: "percentage" | "fixed",
+  discountValue: number,
+  maxDiscountAmount?: number
+): number => {
+  let discount = 0;
+
+  if (discountType === "percentage") {
+    discount = (eligibleAmount * discountValue) / 100;
+
+    if (maxDiscountAmount !== undefined) {
+      discount = Math.min(discount, maxDiscountAmount);
+    }
+  } else {
+    discount = Math.min(discountValue, eligibleAmount);
+  }
+
+  return roundMoney(
+    Math.min(discount, eligibleAmount)
+  );
+};
+
+// Distribute Discount Proportionally Among Seller Orders
+const distributeSellerDiscounts = (
+  sellerGroups: Map<string, SellerOrderGroup>,
+  totalDiscount: number,
+  totalEligibleAmount: number
+): Map<string, number> => {
+  const distributions = new Map<string, number>();
+
+  const eligibleGroups = Array.from(
+    sellerGroups.entries()
+  ).filter(([, group]) => group.eligibleSubtotal > 0);
+
+  if (
+    totalDiscount <= 0 ||
+    totalEligibleAmount <= 0 ||
+    eligibleGroups.length === 0
+  ) {
+    for (const [storeId] of sellerGroups) {
+      distributions.set(storeId, 0);
+    }
+
+    return distributions;
+  }
+
+  const totalDiscountCents = Math.round(totalDiscount * 100);
+
+  let remainingCents = totalDiscountCents;
+
+  eligibleGroups.forEach(([storeId, group], index) => {
+    let allocatedCents = 0;
+
+    if (index === eligibleGroups.length - 1) {
+      // Last seller receives the rounding remainder.
+      allocatedCents = remainingCents;
+    } else {
+      allocatedCents = Math.round(
+        (totalDiscountCents * group.eligibleSubtotal) /
+          totalEligibleAmount
+      );
+
+      allocatedCents = Math.min(
+        allocatedCents,
+        remainingCents
+      );
+    }
+
+    distributions.set(
+      storeId,
+      allocatedCents / 100
+    );
+
+    remainingCents -= allocatedCents;
+  });
+
+  for (const [storeId] of sellerGroups) {
+    if (!distributions.has(storeId)) {
+      distributions.set(storeId, 0);
+    }
+  }
+
+  return distributions;
 };
 
 // Create Customer Order
@@ -77,6 +172,7 @@ export const createOrder = async (
 
       let totalProductAmount = 0;
       let totalDeliveryCharge = 0;
+      let totalEligibleAmount = 0;
 
       // 3. Revalidate Every Cart Item
       for (const cartItem of cart.items) {
@@ -120,7 +216,9 @@ export const createOrder = async (
 
         // 7. Validate Current Price
         const currentPrice = product.price;
-        const itemSubtotal = currentPrice * quantity;
+        const itemSubtotal = roundMoney(
+          currentPrice * quantity
+        );
 
         if (
           !Number.isFinite(currentPrice) ||
@@ -168,33 +266,169 @@ export const createOrder = async (
             sellerId: store.owner,
             items: [],
             subtotal: 0,
+            eligibleSubtotal: 0,
             deliveryCharge,
           });
 
-          totalDeliveryCharge += deliveryCharge;
+          totalDeliveryCharge = roundMoney(
+            totalDeliveryCharge + deliveryCharge
+          );
         }
 
         const sellerGroup = sellerGroups.get(storeId)!;
 
         sellerGroup.items.push(itemSnapshot);
-        sellerGroup.subtotal += itemSubtotal;
 
-        totalProductAmount += itemSubtotal;
+        sellerGroup.subtotal = roundMoney(
+          sellerGroup.subtotal + itemSubtotal
+        );
+
+        totalProductAmount = roundMoney(
+          totalProductAmount + itemSubtotal
+        );
       }
 
-      // 11. Calculate Final Amount
-      const discountAmount = 0;
+      // 11. Validate Coupon Inside Transaction
+      let couponDocument:
+        | mongoose.HydratedDocument<
+            import("../models/Coupon").ICoupon
+          >
+        | null = null;
 
-      const grandTotal =
+      let discountAmount = 0;
+
+      if (data.couponCode) {
+        const normalizedCode = data.couponCode.trim().toUpperCase();
+
+        couponDocument = await Coupon.findOne({
+          code: normalizedCode,
+        }).session(session);
+
+        if (!couponDocument) {
+          throw new Error("Invalid coupon code.");
+        }
+
+        if (!couponDocument.isActive) {
+          throw new Error("This coupon is currently inactive.");
+        }
+
+        const now = new Date();
+
+        if (now < couponDocument.startsAt) {
+          throw new Error("This coupon is not available yet.");
+        }
+
+        if (now >= couponDocument.expiresAt) {
+          throw new Error("This coupon has expired.");
+        }
+
+        if (
+          couponDocument.usageCount >= couponDocument.usageLimit
+        ) {
+          throw new Error(
+            "This coupon usage limit has been reached."
+          );
+        }
+
+        // Check Customer Usage Limit
+        const customerUsageCount = await CouponUsage.countDocuments({
+          coupon: couponDocument._id,
+          customer: customerObjectId,
+        }).session(session);
+
+        if (
+          customerUsageCount >= couponDocument.perUserLimit
+        ) {
+          throw new Error(
+            "You have already reached the usage limit for this coupon."
+          );
+        }
+
+        // Determine Eligible Products
+        const eligibleProductIds = new Set(
+          (couponDocument.eligibleProducts as Types.ObjectId[]).map(
+            (id: Types.ObjectId) => id.toString()
+          )
+        );
+
+        for (const [storeId, group] of sellerGroups) {
+          let groupEligibleAmount = 0;
+
+          for (const item of group.items) {
+            const isEligible =
+              couponDocument.applicability === "all" ||
+              eligibleProductIds.has(item.product.toString());
+
+            if (isEligible) {
+              groupEligibleAmount = roundMoney(
+                groupEligibleAmount + item.subtotal
+              );
+            }
+          }
+
+          group.eligibleSubtotal = groupEligibleAmount;
+
+          totalEligibleAmount = roundMoney(
+            totalEligibleAmount + groupEligibleAmount
+          );
+
+          sellerGroups.set(storeId, group);
+        }
+
+        // Check Eligible Product Amount
+        if (totalEligibleAmount <= 0) {
+          throw new Error(
+            "Your cart does not contain products eligible for this coupon."
+          );
+        }
+
+        // Check Minimum Order Amount
+        if (
+          totalEligibleAmount < couponDocument.minOrderAmount
+        ) {
+          throw new Error(
+            `Minimum eligible product amount of ${couponDocument.minOrderAmount} is required for this coupon.`
+          );
+        }
+
+        // Calculate Discount
+        discountAmount = calculateCouponDiscount(
+          totalEligibleAmount,
+          couponDocument.discountType,
+          couponDocument.discountValue,
+          couponDocument.maxDiscountAmount
+        );
+
+        if (
+          !Number.isFinite(discountAmount) ||
+          discountAmount <= 0 ||
+          discountAmount > totalEligibleAmount
+        ) {
+          throw new Error(
+            "Unable to calculate a valid coupon discount."
+          );
+        }
+      }
+
+      // 12. Distribute Discount Across Seller Orders
+      const sellerDiscounts = distributeSellerDiscounts(
+        sellerGroups,
+        discountAmount,
+        totalEligibleAmount
+      );
+
+      // 13. Calculate Final Parent Order Amount
+      const grandTotal = roundMoney(
         totalProductAmount +
-        totalDeliveryCharge -
-        discountAmount;
+          totalDeliveryCharge -
+          discountAmount
+      );
 
       if (!Number.isFinite(grandTotal) || grandTotal < 0) {
         throw new Error("Invalid order total.");
       }
 
-      // 12. Atomically Deduct Stock
+      // 14. Atomically Deduct Stock
       for (const cartItem of cart.items) {
         const stockUpdate = await ProductVariant.updateOne(
           {
@@ -219,7 +453,7 @@ export const createOrder = async (
         }
       }
 
-      // 13. Create Parent Order
+      // 15. Create Parent Order
       const [order] = await Order.create(
         [
           {
@@ -263,30 +497,79 @@ export const createOrder = async (
 
       createdOrder = order;
 
-      // 14. Create Seller-wise Sub-orders
-      const sellerOrderDocuments = Array.from(
-        sellerGroups.values()
-      ).map((group) => ({
-        order: order._id,
-        customer: customerObjectId,
-        seller: group.sellerId,
-        store: group.storeId,
-        items: group.items,
-        subtotal: group.subtotal,
-        deliveryCharge: group.deliveryCharge,
-        discountAmount: 0,
-        totalAmount:
-          group.subtotal + group.deliveryCharge,
-        status: "pending" as const,
-        statusHistory: [
+      // 16. Atomically Reserve Coupon Usage and Record Usage
+      if (couponDocument && discountAmount > 0) {
+        const usageUpdate = await Coupon.updateOne(
           {
-            status: "pending" as const,
-            note: "Seller order created.",
-            changedBy: customerObjectId,
-            changedAt: new Date(),
+            _id: couponDocument._id,
+            isActive: true,
+            startsAt: { $lte: new Date() },
+            expiresAt: { $gt: new Date() },
+            usageCount: {
+              $lt: couponDocument.usageLimit,
+            },
           },
-        ],
-      }));
+          {
+            $inc: {
+              usageCount: 1,
+            },
+          },
+          { session }
+        );
+
+        if (usageUpdate.modifiedCount !== 1) {
+          throw new Error(
+            "This coupon is no longer available. Please try another coupon."
+          );
+        }
+
+        await CouponUsage.create(
+          [
+            {
+              coupon: couponDocument._id,
+              customer: customerObjectId,
+              order: order._id,
+              discountAmount,
+            },
+          ],
+          { session }
+        );
+      }
+
+      // 17. Create Seller-wise Sub-orders
+      const sellerOrderDocuments = Array.from(
+        sellerGroups.entries()
+      ).map(([storeId, group]) => {
+        const sellerDiscount =
+          sellerDiscounts.get(storeId) ?? 0;
+
+        const sellerTotal = roundMoney(
+          group.subtotal +
+            group.deliveryCharge -
+            sellerDiscount
+        );
+
+        return {
+          order: order._id,
+          customer: customerObjectId,
+          seller: group.sellerId,
+          store: group.storeId,
+          items: group.items,
+          subtotal: group.subtotal,
+          deliveryCharge: group.deliveryCharge,
+          discountAmount: sellerDiscount,
+          totalAmount: sellerTotal,
+          status: "pending" as const,
+          statusHistory: [
+            {
+              status: "pending" as const,
+              note: "Seller order created.",
+              changedBy: customerObjectId,
+              changedAt: new Date(),
+            },
+          ],
+        };
+      });
 
       const sellerOrders = await SellerOrder.insertMany(
         sellerOrderDocuments,
@@ -297,12 +580,12 @@ export const createOrder = async (
         (sellerOrder) => sellerOrder._id
       );
 
-      // 15. Link Seller Orders to Parent Order
+      // 18. Link Seller Orders to Parent Order
       order.sellerOrders = createdSellerOrders;
 
       await order.save({ session });
 
-      // 16. Create Initial Payment Attempt
+      // 19. Create Initial Payment Attempt
       const [payment] = await Payment.create(
         [
           {
@@ -319,7 +602,7 @@ export const createOrder = async (
 
       createdPayment = payment;
 
-      // 17. Clear Customer Cart
+      // 20. Clear Customer Cart
       const cartUpdate = await Cart.updateOne(
         {
           _id: cart._id,
@@ -338,13 +621,26 @@ export const createOrder = async (
           "Unable to clear cart after order creation."
         );
       }
+
+      // 21. Verify Financial Consistency
+      const sellerTotalAmount = sellerOrderDocuments.reduce(
+        (total, sellerOrder) =>
+          roundMoney(total + sellerOrder.totalAmount),
+        0
+      );
+
+      if (sellerTotalAmount !== grandTotal) {
+        throw new Error(
+          "Order financial totals do not match seller order totals."
+        );
+      }
     });
 
     if (!createdOrder || !createdPayment) {
       throw new Error("Order creation failed.");
     }
 
-    // 18. Return Created Order
+    // 22. Return Created Order
     return {
       order: createdOrder,
       sellerOrders: createdSellerOrders,
