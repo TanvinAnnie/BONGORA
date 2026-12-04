@@ -4,6 +4,7 @@ import { authenticate } from "../middlewares/auth.middleware";
 import { authorizeRoles } from "../middlewares/role.middleware";
 import adminPaymentRoutes from "./adminPayment.routes";
 import adminCouponRoutes from "./adminCoupon.routes";
+import adminReviewRoutes from "./adminReview.routes";
 
 
 import {
@@ -163,6 +164,13 @@ router.use(
 router.use(
   "/coupons",
   adminCouponRoutes
+);
+
+// Review Management
+
+router.use(
+  "/reviews",
+  adminReviewRoutes
 );
 
 export default router;

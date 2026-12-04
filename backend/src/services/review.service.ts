@@ -53,11 +53,14 @@ export const createCustomerReview = async (
     "items.product": productObjectId,
   }).select("_id customer items status");
 
-  if (!sellerOrder) {
-    throw new Error(
-      "Review is allowed only for products from your delivered orders.",
-    );
-  }
+ if (!sellerOrder) {
+  const error = new Error(
+    "Review is allowed only for products from your delivered orders.",
+  );
+
+  Object.assign(error, { statusCode: 403 });
+  throw error;
+}
 
   const existingReview = await Review.findOne({
     customer: customerObjectId,
@@ -169,8 +172,10 @@ export const getCustomerReviewById = async (
     .lean();
 
   if (!review) {
-    throw new Error("Review not found");
-  }
+  const error = new Error("Review not found");
+  Object.assign(error, { statusCode: 404 });
+  throw error;
+}
 
   return review;
 };

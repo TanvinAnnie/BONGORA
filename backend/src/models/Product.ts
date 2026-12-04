@@ -12,6 +12,8 @@ export interface IProduct extends Document {
   image: string;
   imagePublicId?: string;
   status: ProductStatus;
+  averageRating: number;
+  reviewCount: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,6 +71,19 @@ const productSchema = new Schema<IProduct>(
       enum: ["draft", "published"],
       default: "draft",
       index: true,
+    },
+
+    averageRating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+
+    reviewCount: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
   },
   {

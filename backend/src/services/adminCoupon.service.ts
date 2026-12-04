@@ -332,7 +332,7 @@ export const updateAdminCoupon = async (
 
   coupon.applicability = nextData.applicability;
 
- coupon.eligibleProducts =
+//  coupon.eligibleProducts =
   nextData.eligibleProducts.map(
     (id: string) => new Types.ObjectId(id)
   );
