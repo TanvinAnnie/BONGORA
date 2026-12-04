@@ -2,10 +2,11 @@
 import { Router } from "express";
 import { authenticate } from "../middlewares/auth.middleware";
 import { authorizeRoles } from "../middlewares/role.middleware";
+
 import adminPaymentRoutes from "./adminPayment.routes";
 import adminCouponRoutes from "./adminCoupon.routes";
 import adminReviewRoutes from "./adminReview.routes";
-
+import adminReturnRoutes from "./adminReturn.routes";
 
 import {
   approveSeller,
@@ -171,6 +172,13 @@ router.use(
 router.use(
   "/reviews",
   adminReviewRoutes
+);
+
+// Return Management
+
+router.use(
+  "/returns",
+  adminReturnRoutes
 );
 
 export default router;

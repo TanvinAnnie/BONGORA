@@ -54,7 +54,7 @@ export const sellerReviewReturnSchema = z
 
 export const adminReviewReturnSchema = z
   .object({
-    status: z.enum(["approved", "rejected", "received", "refunded"]),
+    status: z.enum(["received", "refunded"]),
 
     adminNote: z
       .string()

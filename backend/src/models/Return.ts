@@ -52,6 +52,9 @@ export interface IReturn extends Document {
   reviewedBy?: Types.ObjectId;
   reviewedAt?: Date;
 
+  adminReviewedBy?: Types.ObjectId;
+  adminReviewedAt?: Date;
+
   receivedAt?: Date;
   refundedAt?: Date;
 
@@ -233,6 +236,13 @@ const returnSchema = new Schema<IReturn>(
     },
 
     reviewedAt: Date,
+
+    adminReviewedBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+    },
+
+    adminReviewedAt: Date,
 
     receivedAt: Date,
 
