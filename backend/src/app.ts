@@ -20,6 +20,7 @@ import sellerOrderStatusRoutes from "./routes/sellerOrderStatus.routes";
 import paymentRoutes from "./routes/payment.routes";
 import couponRoutes from "./routes/coupon.routes";
 import reviewRoutes from "./routes/review.routes";
+import returnRoutes from "./routes/return.routes";
 
 import errorHandler from "./middlewares/errorHandler.middleware";
 
@@ -61,6 +62,7 @@ app.use("/api/seller/orders", sellerOrderStatusRoutes);
 app.use("/api/customer/payments", paymentRoutes);
 app.use("/api/customer/coupons", couponRoutes);
 app.use("/api/customer/reviews", reviewRoutes);
+app.use("/api/customer/returns", returnRoutes);
 
 // Global error handler — must remain after all routes.
 app.use(errorHandler);

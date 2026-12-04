@@ -21,6 +21,7 @@ export interface ISellerOrderItem {
   sku: string;
   quantity: number;
   subtotal: number;
+  discountAmount: number;
 }
 
 export interface ISellerOrderStatusHistory {
@@ -42,6 +43,7 @@ export interface ISellerOrder extends Document {
   totalAmount: number;
   status: SellerOrderStatus;
   statusHistory: ISellerOrderStatusHistory[];
+  returnRequestVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -97,6 +99,12 @@ const sellerOrderItemSchema = new Schema<ISellerOrderItem>(
       type: Number,
       required: true,
       min: 0,
+    },
+    discountAmount: {
+      type: Number,
+      required: true,
+      min: 0,
+      default: 0,
     },
   },
   { _id: false },
@@ -205,6 +213,12 @@ const sellerOrderSchema = new Schema<ISellerOrder>(
     statusHistory: {
       type: [sellerOrderStatusHistorySchema],
       default: [],
+    },
+    returnRequestVersion: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
     },
   },
   {

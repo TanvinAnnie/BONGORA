@@ -46,7 +46,7 @@ const calculateCouponDiscount = (
   eligibleAmount: number,
   discountType: "percentage" | "fixed",
   discountValue: number,
-  maxDiscountAmount?: number
+  maxDiscountAmount?: number,
 ): number => {
   let discount = 0;
 
@@ -60,22 +60,20 @@ const calculateCouponDiscount = (
     discount = Math.min(discountValue, eligibleAmount);
   }
 
-  return roundMoney(
-    Math.min(discount, eligibleAmount)
-  );
+  return roundMoney(Math.min(discount, eligibleAmount));
 };
 
 // Distribute Discount Proportionally Among Seller Orders
 const distributeSellerDiscounts = (
   sellerGroups: Map<string, SellerOrderGroup>,
   totalDiscount: number,
-  totalEligibleAmount: number
+  totalEligibleAmount: number,
 ): Map<string, number> => {
   const distributions = new Map<string, number>();
 
-  const eligibleGroups = Array.from(
-    sellerGroups.entries()
-  ).filter(([, group]) => group.eligibleSubtotal > 0);
+  const eligibleGroups = Array.from(sellerGroups.entries()).filter(
+    ([, group]) => group.eligibleSubtotal > 0,
+  );
 
   if (
     totalDiscount <= 0 ||
@@ -102,19 +100,13 @@ const distributeSellerDiscounts = (
     } else {
       allocatedCents = Math.round(
         (totalDiscountCents * group.eligibleSubtotal) /
-          totalEligibleAmount
+          totalEligibleAmount,
       );
 
-      allocatedCents = Math.min(
-        allocatedCents,
-        remainingCents
-      );
+      allocatedCents = Math.min(allocatedCents, remainingCents);
     }
 
-    distributions.set(
-      storeId,
-      allocatedCents / 100
-    );
+    distributions.set(storeId, allocatedCents / 100);
 
     remainingCents -= allocatedCents;
   });
@@ -128,10 +120,87 @@ const distributeSellerDiscounts = (
   return distributions;
 };
 
+// Distribute Seller Discount Proportionally Among Eligible Items
+const distributeItemDiscounts = (
+  items: ISellerOrderItem[],
+  totalDiscount: number,
+  eligibleProductIds: Set<string>,
+): void => {
+  // Reset all item discounts before allocation.
+  for (const item of items) {
+    item.discountAmount = 0;
+  }
+
+  if (totalDiscount <= 0) {
+    return;
+  }
+
+  const eligibleItems = items.filter((item) =>
+    eligibleProductIds.has(item.product.toString()),
+  );
+
+  if (eligibleItems.length === 0) {
+    throw new Error(
+      "Unable to allocate discount to eligible products.",
+    );
+  }
+
+  const eligibleSubtotal = eligibleItems.reduce(
+    (total, item) => roundMoney(total + item.subtotal),
+    0,
+  );
+
+  if (
+    eligibleSubtotal <= 0 ||
+    totalDiscount > eligibleSubtotal
+  ) {
+    throw new Error("Invalid item-level discount allocation.");
+  }
+
+  const totalDiscountCents = Math.round(totalDiscount * 100);
+
+  let remainingCents = totalDiscountCents;
+
+  eligibleItems.forEach((item, index) => {
+    let allocatedCents = 0;
+
+    if (index === eligibleItems.length - 1) {
+      // Last eligible item receives the rounding remainder.
+      allocatedCents = remainingCents;
+    } else {
+      allocatedCents = Math.round(
+        (totalDiscountCents * item.subtotal) / eligibleSubtotal,
+      );
+
+      allocatedCents = Math.min(
+        allocatedCents,
+        remainingCents,
+      );
+    }
+
+    item.discountAmount = allocatedCents / 100;
+
+    remainingCents -= allocatedCents;
+  });
+
+  const allocatedTotal = roundMoney(
+    items.reduce(
+      (total, item) => total + item.discountAmount,
+      0,
+    ),
+  );
+
+  if (allocatedTotal !== roundMoney(totalDiscount)) {
+    throw new Error(
+      "Item-level discount allocation is inconsistent.",
+    );
+  }
+};
+
 // Create Customer Order
 export const createOrder = async (
   customerId: string,
-  data: CheckoutInput
+  data: CheckoutInput,
 ) => {
   if (!mongoose.Types.ObjectId.isValid(customerId)) {
     throw new Error("Invalid customer ID.");
@@ -155,7 +224,7 @@ export const createOrder = async (
 
       if (!address) {
         throw new Error(
-          "Delivery address not found. Please select a valid address."
+          "Delivery address not found. Please select a valid address.",
         );
       }
 
@@ -185,20 +254,24 @@ export const createOrder = async (
         }
 
         // 4. Verify Product
-        const product = await Product.findById(productId).session(session);
+        const product = await Product.findById(productId).session(
+          session,
+        );
 
         if (!product || product.status !== "published") {
           throw new Error(
-            "One or more products are no longer available."
+            "One or more products are no longer available.",
           );
         }
 
         // 5. Verify Store
-        const store = await Store.findById(product.store).session(session);
+        const store = await Store.findById(product.store).session(
+          session,
+        );
 
         if (!store || store.status !== "active") {
           throw new Error(
-            `The store selling "${product.name}" is currently unavailable.`
+            `The store selling "${product.name}" is currently unavailable.`,
           );
         }
 
@@ -210,15 +283,13 @@ export const createOrder = async (
 
         if (!variant) {
           throw new Error(
-            `The selected variant for "${product.name}" is unavailable.`
+            `The selected variant for "${product.name}" is unavailable.`,
           );
         }
 
         // 7. Validate Current Price
         const currentPrice = product.price;
-        const itemSubtotal = roundMoney(
-          currentPrice * quantity
-        );
+        const itemSubtotal = roundMoney(currentPrice * quantity);
 
         if (
           !Number.isFinite(currentPrice) ||
@@ -226,7 +297,7 @@ export const createOrder = async (
           !Number.isFinite(itemSubtotal)
         ) {
           throw new Error(
-            `Invalid price for product "${product.name}".`
+            `Invalid price for product "${product.name}".`,
           );
         }
 
@@ -238,7 +309,7 @@ export const createOrder = async (
           deliveryCharge < 0
         ) {
           throw new Error(
-            `Invalid delivery charge for "${store.storeName}".`
+            `Invalid delivery charge for "${store.storeName}".`,
           );
         }
 
@@ -256,6 +327,7 @@ export const createOrder = async (
           sku: variant.sku,
           quantity,
           subtotal: itemSubtotal,
+          discountAmount: 0,
         };
 
         // 10. Group Products by Seller Store
@@ -271,7 +343,7 @@ export const createOrder = async (
           });
 
           totalDeliveryCharge = roundMoney(
-            totalDeliveryCharge + deliveryCharge
+            totalDeliveryCharge + deliveryCharge,
           );
         }
 
@@ -280,11 +352,11 @@ export const createOrder = async (
         sellerGroup.items.push(itemSnapshot);
 
         sellerGroup.subtotal = roundMoney(
-          sellerGroup.subtotal + itemSubtotal
+          sellerGroup.subtotal + itemSubtotal,
         );
 
         totalProductAmount = roundMoney(
-          totalProductAmount + itemSubtotal
+          totalProductAmount + itemSubtotal,
         );
       }
 
@@ -296,6 +368,8 @@ export const createOrder = async (
         | null = null;
 
       let discountAmount = 0;
+
+      let eligibleProductIds = new Set<string>();
 
       if (data.couponCode) {
         const normalizedCode = data.couponCode.trim().toUpperCase();
@@ -322,11 +396,9 @@ export const createOrder = async (
           throw new Error("This coupon has expired.");
         }
 
-        if (
-          couponDocument.usageCount >= couponDocument.usageLimit
-        ) {
+        if (couponDocument.usageCount >= couponDocument.usageLimit) {
           throw new Error(
-            "This coupon usage limit has been reached."
+            "This coupon usage limit has been reached.",
           );
         }
 
@@ -336,32 +408,38 @@ export const createOrder = async (
           customer: customerObjectId,
         }).session(session);
 
-        if (
-          customerUsageCount >= couponDocument.perUserLimit
-        ) {
+        if (customerUsageCount >= couponDocument.perUserLimit) {
           throw new Error(
-            "You have already reached the usage limit for this coupon."
+            "You have already reached the usage limit for this coupon.",
           );
         }
 
         // Determine Eligible Products
-        const eligibleProductIds = new Set(
-          (couponDocument.eligibleProducts as Types.ObjectId[]).map(
-            (id: Types.ObjectId) => id.toString()
-          )
-        );
+        if (couponDocument.applicability === "all") {
+          eligibleProductIds = new Set(
+            Array.from(sellerGroups.values()).flatMap((group) =>
+              group.items.map((item) => item.product.toString()),
+            ),
+          );
+        } else {
+          eligibleProductIds = new Set(
+            (
+              couponDocument.eligibleProducts as Types.ObjectId[]
+            ).map((id: Types.ObjectId) => id.toString()),
+          );
+        }
 
         for (const [storeId, group] of sellerGroups) {
           let groupEligibleAmount = 0;
 
           for (const item of group.items) {
-            const isEligible =
-              couponDocument.applicability === "all" ||
-              eligibleProductIds.has(item.product.toString());
+            const isEligible = eligibleProductIds.has(
+              item.product.toString(),
+            );
 
             if (isEligible) {
               groupEligibleAmount = roundMoney(
-                groupEligibleAmount + item.subtotal
+                groupEligibleAmount + item.subtotal,
               );
             }
           }
@@ -369,7 +447,7 @@ export const createOrder = async (
           group.eligibleSubtotal = groupEligibleAmount;
 
           totalEligibleAmount = roundMoney(
-            totalEligibleAmount + groupEligibleAmount
+            totalEligibleAmount + groupEligibleAmount,
           );
 
           sellerGroups.set(storeId, group);
@@ -378,16 +456,14 @@ export const createOrder = async (
         // Check Eligible Product Amount
         if (totalEligibleAmount <= 0) {
           throw new Error(
-            "Your cart does not contain products eligible for this coupon."
+            "Your cart does not contain products eligible for this coupon.",
           );
         }
 
         // Check Minimum Order Amount
-        if (
-          totalEligibleAmount < couponDocument.minOrderAmount
-        ) {
+        if (totalEligibleAmount < couponDocument.minOrderAmount) {
           throw new Error(
-            `Minimum eligible product amount of ${couponDocument.minOrderAmount} is required for this coupon.`
+            `Minimum eligible product amount of ${couponDocument.minOrderAmount} is required for this coupon.`,
           );
         }
 
@@ -396,7 +472,7 @@ export const createOrder = async (
           totalEligibleAmount,
           couponDocument.discountType,
           couponDocument.discountValue,
-          couponDocument.maxDiscountAmount
+          couponDocument.maxDiscountAmount,
         );
 
         if (
@@ -405,7 +481,7 @@ export const createOrder = async (
           discountAmount > totalEligibleAmount
         ) {
           throw new Error(
-            "Unable to calculate a valid coupon discount."
+            "Unable to calculate a valid coupon discount.",
           );
         }
       }
@@ -414,21 +490,32 @@ export const createOrder = async (
       const sellerDiscounts = distributeSellerDiscounts(
         sellerGroups,
         discountAmount,
-        totalEligibleAmount
+        totalEligibleAmount,
       );
 
-      // 13. Calculate Final Parent Order Amount
+      // 13. Distribute Seller Discounts Across Individual Items
+      for (const [storeId, group] of sellerGroups) {
+        const sellerDiscount = sellerDiscounts.get(storeId) ?? 0;
+
+        distributeItemDiscounts(
+          group.items,
+          sellerDiscount,
+          eligibleProductIds,
+        );
+      }
+
+      // 14. Calculate Final Parent Order Amount
       const grandTotal = roundMoney(
         totalProductAmount +
           totalDeliveryCharge -
-          discountAmount
+          discountAmount,
       );
 
       if (!Number.isFinite(grandTotal) || grandTotal < 0) {
         throw new Error("Invalid order total.");
       }
 
-      // 14. Atomically Deduct Stock
+      // 15. Atomically Deduct Stock
       for (const cartItem of cart.items) {
         const stockUpdate = await ProductVariant.updateOne(
           {
@@ -443,17 +530,17 @@ export const createOrder = async (
           },
           {
             session,
-          }
+          },
         );
 
         if (stockUpdate.modifiedCount !== 1) {
           throw new Error(
-            "Insufficient stock. Please update your cart and try again."
+            "Insufficient stock. Please update your cart and try again.",
           );
         }
       }
 
-      // 15. Create Parent Order
+      // 16. Create Parent Order
       const [order] = await Order.create(
         [
           {
@@ -492,12 +579,12 @@ export const createOrder = async (
             ],
           },
         ],
-        { session }
+        { session },
       );
 
       createdOrder = order;
 
-      // 16. Atomically Reserve Coupon Usage and Record Usage
+      // 17. Atomically Reserve Coupon Usage and Record Usage
       if (couponDocument && discountAmount > 0) {
         const usageUpdate = await Coupon.updateOne(
           {
@@ -514,12 +601,12 @@ export const createOrder = async (
               usageCount: 1,
             },
           },
-          { session }
+          { session },
         );
 
         if (usageUpdate.modifiedCount !== 1) {
           throw new Error(
-            "This coupon is no longer available. Please try another coupon."
+            "This coupon is no longer available. Please try another coupon.",
           );
         }
 
@@ -532,21 +619,34 @@ export const createOrder = async (
               discountAmount,
             },
           ],
-          { session }
+          { session },
         );
       }
 
-      // 17. Create Seller-wise Sub-orders
+      // 18. Create Seller-wise Sub-orders
       const sellerOrderDocuments = Array.from(
-        sellerGroups.entries()
+        sellerGroups.entries(),
       ).map(([storeId, group]) => {
-        const sellerDiscount =
-          sellerDiscounts.get(storeId) ?? 0;
+        const sellerDiscount = sellerDiscounts.get(storeId) ?? 0;
+
+        // Verify item-level discount reconciliation.
+        const itemDiscountTotal = roundMoney(
+          group.items.reduce(
+            (total, item) => total + item.discountAmount,
+            0,
+          ),
+        );
+
+        if (itemDiscountTotal !== roundMoney(sellerDiscount)) {
+          throw new Error(
+            "Seller item discounts do not match seller order discount.",
+          );
+        }
 
         const sellerTotal = roundMoney(
           group.subtotal +
             group.deliveryCharge -
-            sellerDiscount
+            sellerDiscount,
         );
 
         return {
@@ -573,19 +673,19 @@ export const createOrder = async (
 
       const sellerOrders = await SellerOrder.insertMany(
         sellerOrderDocuments,
-        { session }
+        { session },
       );
 
       createdSellerOrders = sellerOrders.map(
-        (sellerOrder) => sellerOrder._id
+        (sellerOrder) => sellerOrder._id,
       );
 
-      // 18. Link Seller Orders to Parent Order
+      // 19. Link Seller Orders to Parent Order
       order.sellerOrders = createdSellerOrders;
 
       await order.save({ session });
 
-      // 19. Create Initial Payment Attempt
+      // 20. Create Initial Payment Attempt
       const [payment] = await Payment.create(
         [
           {
@@ -597,12 +697,12 @@ export const createOrder = async (
             attemptNumber: 1,
           },
         ],
-        { session }
+        { session },
       );
 
       createdPayment = payment;
 
-      // 20. Clear Customer Cart
+      // 21. Clear Customer Cart
       const cartUpdate = await Cart.updateOne(
         {
           _id: cart._id,
@@ -613,25 +713,40 @@ export const createOrder = async (
             items: [],
           },
         },
-        { session }
+        { session },
       );
 
       if (cartUpdate.matchedCount !== 1) {
         throw new Error(
-          "Unable to clear cart after order creation."
+          "Unable to clear cart after order creation.",
         );
       }
 
-      // 21. Verify Financial Consistency
+      // 22. Verify Financial Consistency
       const sellerTotalAmount = sellerOrderDocuments.reduce(
         (total, sellerOrder) =>
           roundMoney(total + sellerOrder.totalAmount),
-        0
+        0,
       );
 
       if (sellerTotalAmount !== grandTotal) {
         throw new Error(
-          "Order financial totals do not match seller order totals."
+          "Order financial totals do not match seller order totals.",
+        );
+      }
+
+      // 23. Verify Global Discount Consistency
+      const allocatedSellerDiscount = roundMoney(
+        sellerOrderDocuments.reduce(
+          (total, sellerOrder) =>
+            roundMoney(total + sellerOrder.discountAmount),
+          0,
+        ),
+      );
+
+      if (allocatedSellerDiscount !== roundMoney(discountAmount)) {
+        throw new Error(
+          "Seller discounts do not match parent order discount.",
         );
       }
     });
@@ -640,7 +755,7 @@ export const createOrder = async (
       throw new Error("Order creation failed.");
     }
 
-    // 22. Return Created Order
+    // 24. Return Created Order
     return {
       order: createdOrder,
       sellerOrders: createdSellerOrders,
