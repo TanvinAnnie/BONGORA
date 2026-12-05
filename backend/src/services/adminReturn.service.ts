@@ -4,6 +4,7 @@ import Return, {
   IReturn,
   ReturnStatus,
 } from "../models/Return";
+import { adjustCommissionForRefund } from "./commission.service";
 
 interface AdminReturnFilters {
   page?: number;
@@ -198,6 +199,16 @@ export const updateAdminReturnStatus = async (
             ? "Only seller-approved return requests can be marked as received."
             : "Only received return requests can be marked as refunded.",
           409,
+        );
+      }
+
+      // Adjust commission BEFORE changing Return status.
+      // At this point, returnRequest.status is still "received".
+      if (data.status === "refunded") {
+        await adjustCommissionForRefund(
+          existingReturn,
+          adminId,
+          session,
         );
       }
 

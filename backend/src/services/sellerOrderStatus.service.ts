@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 
 import SellerOrder from "../models/SellerOrder";
 import Order from "../models/Order";
+import { createCommissionForDeliveredSellerOrder } from "./commission.service";
 
 type SellerOrderStatus =
   | "pending"
@@ -89,6 +90,14 @@ export const updateSellerOrderStatus = async (
       });
 
       await sellerOrder.save({ session });
+
+      // 4. Create Commission when Seller Order is delivered.
+if (data.status === "delivered") {
+  await createCommissionForDeliveredSellerOrder(
+    sellerOrder,
+    session,
+  );
+}
 
       // 4. Find Parent Order
       const parentOrder = await Order.findById(

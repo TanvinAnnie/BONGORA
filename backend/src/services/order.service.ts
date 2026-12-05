@@ -14,6 +14,7 @@ import ProductVariant from "../models/ProductVariant";
 import Store from "../models/Store";
 import Coupon from "../models/Coupon";
 import CouponUsage from "../models/CouponUsage";
+import { createNotification } from "./notification.service";
 
 import { CheckoutInput } from "../validations/checkout.validation";
 
@@ -751,11 +752,59 @@ export const createOrder = async (
       }
     });
 
-    if (!createdOrder || !createdPayment) {
-      throw new Error("Order creation failed.");
+    
+if (!createdOrder || !createdPayment) {
+  throw new Error("Order creation failed.");
+}
+
+const confirmedOrder =
+  createdOrder as mongoose.HydratedDocument<IOrder>;
+
+
+    // 24. Create Seller Notifications After Successful Transaction
+    // Notifications run after the order transaction commits.
+    // A notification failure must never invalidate a successfully created order.
+  
+
+    try {
+      const sellerOrdersForNotifications = await SellerOrder.find({
+        _id: { $in: createdSellerOrders },
+      })
+        .select("_id seller")
+        .lean();
+
+      const notificationResults = await Promise.allSettled(
+        sellerOrdersForNotifications.map((sellerOrder) =>
+          createNotification({
+            recipient: sellerOrder.seller.toString(),
+            recipientRole: "seller",
+            notificationType: "new_order",
+            title: "New Order Received",
+            message: `A new order (${confirmedOrder.orderNumber}) has been placed for your store.`,
+            relatedOrder: confirmedOrder._id.toString(),
+            relatedSellerOrder: sellerOrder._id.toString(),
+          }),
+        ),
+      );
+
+      const failedNotifications = notificationResults.filter(
+        (result) => result.status === "rejected",
+      );
+
+      if (failedNotifications.length > 0) {
+        console.error(
+          `${failedNotifications.length} seller notification(s) could not be created.`,
+          failedNotifications,
+        );
+      }
+    } catch (notificationError) {
+      console.error(
+        "Failed to create seller order notifications:",
+        notificationError,
+      );
     }
 
-    // 24. Return Created Order
+    // 25. Return Created Order
     return {
       order: createdOrder,
       sellerOrders: createdSellerOrders,
