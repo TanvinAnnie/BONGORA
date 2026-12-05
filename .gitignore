@@ -1,2 +1,9 @@
 config.bat
-node_modules
+node_modules/
+
+# Environment
+.env
+.env.*
+# Build
+dist/
+build/
