@@ -1,5 +1,6 @@
 
 import { Router } from "express";
+import sellerCommissionRoutes from "./sellerCommission.routes";
 import {
   applyAsSeller,
   getMyApplications,
@@ -141,5 +142,7 @@ router.delete(
   authorizeRoles("seller"),
   deleteProductVariantController
 );
+// Seller Commission Management
+router.use("/commissions", sellerCommissionRoutes);
 
 export default router;

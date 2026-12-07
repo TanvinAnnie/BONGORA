@@ -7,6 +7,7 @@ import adminPaymentRoutes from "./adminPayment.routes";
 import adminCouponRoutes from "./adminCoupon.routes";
 import adminReviewRoutes from "./adminReview.routes";
 import adminReturnRoutes from "./adminReturn.routes";
+import adminCommissionRoutes from "./adminCommission.routes";
 
 import {
   approveSeller,
@@ -154,31 +155,18 @@ router.delete(
 );
 
 // Payment Management
-
-router.use(
-  "/payments",
-  adminPaymentRoutes
-);
+router.use("/payments", adminPaymentRoutes);
 
 // Coupon Management
-
-router.use(
-  "/coupons",
-  adminCouponRoutes
-);
+router.use("/coupons", adminCouponRoutes);
 
 // Review Management
-
-router.use(
-  "/reviews",
-  adminReviewRoutes
-);
+router.use("/reviews", adminReviewRoutes);
 
 // Return Management
+router.use("/returns", adminReturnRoutes);
 
-router.use(
-  "/returns",
-  adminReturnRoutes
-);
+// Commission Management
+router.use("/commissions", adminCommissionRoutes);
 
 export default router;
