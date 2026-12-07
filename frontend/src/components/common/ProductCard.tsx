@@ -5,6 +5,19 @@ import { Link, useNavigate } from "react-router-dom";
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
+const IMAGE_FALLBACK =
+  "data:image/svg+xml;charset=UTF-8," +
+  encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="400" height="500">
+      <rect width="100%" height="100%" fill="#eeeae5"/>
+      <text x="50%" y="50%" text-anchor="middle"
+        dominant-baseline="middle" fill="#9b806b"
+        font-family="Arial" font-size="22">
+        Image Unavailable
+      </text>
+    </svg>
+  `);
+
 export interface ProductCardData {
   id: string;
   name: string;
@@ -29,6 +42,9 @@ function ProductCard({ product }: ProductCardProps) {
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [imageError, setImageError] = useState(false);
+
+  const imageUrl = product.image?.trim();
 
   const handleWishlist = async () => {
     if (loading || isWishlisted) return;
@@ -66,7 +82,6 @@ function ProductCard({ product }: ProductCardProps) {
 
       setIsWishlisted(true);
 
-      // Notify Navbar to refresh customer counts.
       window.dispatchEvent(
         new Event("bongora:customer-data-changed"),
       );
@@ -90,9 +105,13 @@ function ProductCard({ product }: ProductCardProps) {
           className="block h-full w-full"
         >
           <img
-            src={product.image}
+            src={!imageError && imageUrl ? imageUrl : IMAGE_FALLBACK}
             alt={product.name}
             loading="lazy"
+            onError={() => {
+              console.error("Product image failed to load:", imageUrl);
+              setImageError(true);
+            }}
             className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
           />
 

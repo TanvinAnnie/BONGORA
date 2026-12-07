@@ -81,6 +81,18 @@ interface OrderResult {
     status: string;
   };
 }
+const PRODUCT_IMAGE_FALLBACK =
+  "data:image/svg+xml;charset=UTF-8," +
+  encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
+      <rect width="100%" height="100%" fill="#f1eee9"/>
+      <text x="50%" y="50%" text-anchor="middle"
+        dominant-baseline="middle" fill="#9b806b"
+        font-family="Arial" font-size="16">
+        No Image
+      </text>
+    </svg>
+  `);
 
 function formatPrice(amount: number) {
   return `৳${amount.toLocaleString("en-BD")}`;
@@ -634,11 +646,15 @@ function CheckoutPage() {
                             key={item.variantId}
                             className="flex gap-3"
                           >
-                            <img
-                              src={item.productImage}
-                              alt={item.productName}
-                              className="h-16 w-14 rounded-lg bg-[#f1eee9] object-cover"
-                            />
+                           <img
+  src={item.productImage || PRODUCT_IMAGE_FALLBACK}
+  alt={item.productName}
+  onError={(event) => {
+    event.currentTarget.onerror = null;
+    event.currentTarget.src = PRODUCT_IMAGE_FALLBACK;
+  }}
+  className="h-16 w-14 shrink-0 rounded-lg bg-[#f1eee9] object-cover"
+/>
 
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold text-[#24211e]">

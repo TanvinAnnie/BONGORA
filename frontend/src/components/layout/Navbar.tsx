@@ -340,6 +340,13 @@ function Navbar() {
             >
               Collections
             </a>
+            <Link
+  to="/orders"
+  className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
+>
+  My Orders
+</Link>
+            
 
             <Link
               to="/wishlist"
