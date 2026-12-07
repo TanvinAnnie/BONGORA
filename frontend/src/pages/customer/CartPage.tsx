@@ -59,7 +59,6 @@ function CartPage() {
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
 
-  // Notify Navbar to refresh its cart and wishlist counts.
   const notifyCustomerDataChanged = () => {
     window.dispatchEvent(
       new Event("bongora:customer-data-changed"),
@@ -164,8 +163,6 @@ function CartPage() {
       }
 
       setCart(result.data);
-
-      // Update Navbar immediately after quantity change.
       notifyCustomerDataChanged();
     } catch (err) {
       setError(
@@ -207,8 +204,6 @@ function CartPage() {
       }
 
       setCart(result.data);
-
-      // Update Navbar immediately after removing an item.
       notifyCustomerDataChanged();
     } catch (err) {
       setError(
@@ -258,8 +253,6 @@ function CartPage() {
       }
 
       setCart(result.data);
-
-      // Update Navbar immediately after clearing the cart.
       notifyCustomerDataChanged();
     } catch (err) {
       setError(
@@ -532,15 +525,20 @@ function CartPage() {
 
             <button
               type="button"
-              disabled
-              className="mt-7 w-full cursor-not-allowed rounded-lg bg-gray-300 px-5 py-3.5 text-sm font-semibold text-gray-600"
+              onClick={() => navigate("/checkout")}
+              disabled={
+                clearing ||
+                Boolean(updatingId) ||
+                Boolean(removingId) ||
+                cart.items.some((item) => item.variant.stock === 0)
+              }
+              className="mt-7 w-full rounded-lg bg-[#28231f] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#51463d] disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
             >
-              Checkout — Coming Soon
+              Proceed to Checkout
             </button>
 
             <p className="mt-3 text-center text-xs leading-5 text-gray-400">
-              Checkout and delivery address management will be available
-              in the next development phase.
+              Review your delivery address and order details at checkout.
             </p>
 
             <Link

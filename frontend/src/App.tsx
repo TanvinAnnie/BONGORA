@@ -11,6 +11,8 @@ import WishlistPage from "./pages/customer/WishlistPage";
 import CartPage from "./pages/customer/CartPage";
 import LoginPage from "./pages/customer/LoginPage";
 import RegisterPage from "./pages/customer/RegisterPage";
+import AddressesPage from "./pages/customer/AddressesPage";
+import CheckoutPage from "./pages/customer/CheckoutPage";
 
 import NotFoundPage from "./pages/errors/NotFoundPage";
 
@@ -31,6 +33,8 @@ function App() {
           {/* Customer shopping */}
           <Route path="/wishlist" element={<WishlistPage />} />
           <Route path="/cart" element={<CartPage />} />
+          <Route path="/addresses" element={<AddressesPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
 
           {/* Authentication */}
           <Route path="/login" element={<LoginPage />} />
