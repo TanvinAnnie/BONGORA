@@ -35,6 +35,7 @@ interface CheckoutItem {
   sku: string;
   quantity: number;
   subtotal: number;
+  discountAmount?: number;
 }
 
 interface SellerOrder {
@@ -45,6 +46,7 @@ interface SellerOrder {
   items: CheckoutItem[];
   subtotal: number;
   deliveryCharge: number;
+  discountAmount?: number;
 }
 
 interface CheckoutSummary {
@@ -63,6 +65,7 @@ interface CheckoutSummary {
   paymentMethod: "cod" | "simulated";
   sellerOrders: SellerOrder[];
   totalProductAmount: number;
+  discountAmount?: number;
   totalDeliveryCharge: number;
   grandTotal: number;
 }
@@ -678,7 +681,12 @@ function CheckoutPage() {
                         <span>Store Subtotal</span>
                         <span>{formatPrice(seller.subtotal)}</span>
                       </div>
-
+{(seller.discountAmount ?? 0) > 0 && (
+  <div className="mt-2 flex justify-between text-sm text-green-700">
+    <span>Coupon Discount</span>
+    <span>-{formatPrice(seller.discountAmount ?? 0)}</span>
+  </div>
+)}
                       <div className="mt-2 flex justify-between text-sm text-gray-600">
                         <span>Delivery Charge</span>
                         <span>
@@ -696,7 +704,12 @@ function CheckoutPage() {
                       {formatPrice(summary.totalProductAmount)}
                     </span>
                   </div>
-
+{(summary.discountAmount ?? 0) > 0 && (
+  <div className="flex justify-between text-sm font-medium text-green-700">
+    <span>Coupon Discount</span>
+    <span>-{formatPrice(summary.discountAmount ?? 0)}</span>
+  </div>
+)}
                   <div className="flex justify-between text-sm text-gray-600">
                     <span>Total Delivery</span>
                     <span>

@@ -5,6 +5,7 @@ import ProductVariant from "../models/ProductVariant";
 import Store from "../models/Store";
 import Category from "../models/Category";
 import cloudinary from "../config/cloudinary";
+import Review from "../models/Review";
 import {
   CreateProductInput,
   UpdateProductInput,
@@ -687,5 +688,77 @@ export const getPublicProductById = async (
   return {
     ...product,
     variants,
+  };
+};
+
+// ============================================
+// Customer: Public Approved Product Reviews
+// ============================================
+
+export const getPublicProductReviews = async (
+  productId: string,
+  page = 1,
+  limit = 10,
+) => {
+  if (!mongoose.Types.ObjectId.isValid(productId)) {
+    throw new Error("Invalid product ID");
+  }
+
+  if (
+    !Number.isInteger(page) ||
+    !Number.isInteger(limit) ||
+    page < 1 ||
+    limit < 1 ||
+    limit > 100
+  ) {
+    throw new Error("Invalid pagination values");
+  }
+
+  // Only published products from active stores are publicly accessible.
+  const product = await Product.findOne({
+    _id: productId,
+    status: "published",
+  })
+    .populate({
+      path: "store",
+      match: { status: "active" },
+      select: "_id",
+    })
+    .lean();
+
+  if (!product || !product.store) {
+    throw new Error("Product not found");
+  }
+
+  const skip = (page - 1) * limit;
+
+  const reviewFilter = {
+    product: productId,
+    status: "approved" as const,
+  };
+
+  const [reviews, totalReviews] = await Promise.all([
+    Review.find(reviewFilter)
+      .populate("customer", "name")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Review.countDocuments(reviewFilter),
+  ]);
+
+  return {
+    averageRating: product.averageRating ?? 0,
+    reviewCount: product.reviewCount ?? 0,
+    reviews,
+    pagination: {
+      totalReviews,
+      currentPage: page,
+      totalPages: Math.ceil(totalReviews / limit),
+      limit,
+      hasNextPage: page * limit < totalReviews,
+      hasPreviousPage: page > 1,
+    },
   };
 };

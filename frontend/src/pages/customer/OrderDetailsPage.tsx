@@ -91,6 +91,44 @@ interface ApiResponse {
   };
 }
 
+interface ReviewFormProps {
+  productId: string;
+  productName: string;
+  sellerOrderId: string;
+}
+
+interface ReviewApiResponse {
+  success: boolean;
+  message: string;
+}
+
+interface ReturnFormProps {
+  productId: string;
+  variantId: string;
+  productName: string;
+  sellerOrderId: string;
+  purchasedQuantity: number;
+}
+
+interface ReturnApiResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    returnRequest: {
+      _id: string;
+      returnNumber: string;
+      status: string;
+    };
+    refundSummary: {
+      unitPrice: number;
+      quantity: number;
+      subtotal: number;
+      discountAmount: number;
+      refundAmount: number;
+    };
+  };
+}
+
 const formatPrice = (amount: number) =>
   `৳${amount.toLocaleString("en-BD")}`;
 
@@ -107,10 +145,12 @@ const statusClass = (status: string) => {
   switch (status) {
     case "delivered":
     case "paid":
+    case "refunded":
       return "bg-green-100 text-green-700";
     case "cancelled":
     case "failed":
     case "returned":
+    case "rejected":
       return "bg-red-100 text-red-700";
     case "shipped":
     case "processing":
@@ -119,6 +159,349 @@ const statusClass = (status: string) => {
       return "bg-yellow-100 text-yellow-700";
   }
 };
+
+// Customer Product Review Form
+function ReviewForm({
+  productId,
+  productName,
+  sellerOrderId,
+}: ReviewFormProps) {
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  const handleSubmit = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+
+    if (comment.trim().length < 3) {
+      setError("Please write at least 3 characters.");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      setError("");
+
+      const response = await fetch(`${API_URL}/customer/reviews`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          productId,
+          sellerOrderId,
+          rating,
+          comment: comment.trim(),
+        }),
+      });
+
+      const result: ReviewApiResponse = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to submit review.");
+      }
+
+      setSuccess(true);
+      setOpen(false);
+      setComment("");
+      setRating(5);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to submit review.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      {success ? (
+        <p className="text-sm font-medium text-green-700">
+          Thank you! Your review has been submitted for moderation.
+        </p>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen((previous) => !previous);
+            setError("");
+          }}
+          className="rounded-lg border border-[#725b49] px-4 py-2 text-sm font-semibold text-[#725b49] transition hover:bg-[#725b49] hover:text-white"
+        >
+          {open ? "Close Review Form" : "Write a Review"}
+        </button>
+      )}
+
+      {open && (
+        <form
+          onSubmit={handleSubmit}
+          className="mt-4 rounded-lg border border-[#eee9e3] bg-[#faf9f7] p-4"
+        >
+          <h4 className="font-semibold text-[#24211e]">
+            Review: {productName}
+          </h4>
+
+          <label
+            htmlFor={`rating-${sellerOrderId}-${productId}`}
+            className="mt-4 block text-sm font-medium text-gray-700"
+          >
+            Your Rating
+          </label>
+
+          <select
+            id={`rating-${sellerOrderId}-${productId}`}
+            value={rating}
+            onChange={(event) => setRating(Number(event.target.value))}
+            className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#725b49]"
+          >
+            <option value={5}>★★★★★ - Excellent</option>
+            <option value={4}>★★★★☆ - Very Good</option>
+            <option value={3}>★★★☆☆ - Good</option>
+            <option value={2}>★★☆☆☆ - Fair</option>
+            <option value={1}>★☆☆☆☆ - Poor</option>
+          </select>
+
+          <label
+            htmlFor={`comment-${sellerOrderId}-${productId}`}
+            className="mt-4 block text-sm font-medium text-gray-700"
+          >
+            Your Comment
+          </label>
+
+          <textarea
+            id={`comment-${sellerOrderId}-${productId}`}
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            rows={4}
+            minLength={3}
+            maxLength={1000}
+            placeholder="Share your experience with this product..."
+            className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#725b49]"
+            required
+          />
+
+          <p className="mt-1 text-right text-xs text-gray-400">
+            {comment.length}/1000 characters
+          </p>
+
+          {error && (
+            <p className="mt-2 text-sm text-red-600">{error}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="mt-3 rounded-lg bg-[#28231f] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#725b49] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {submitting ? "Submitting..." : "Submit Review"}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+// Customer Return Request Form
+function ReturnForm({
+  productId,
+  variantId,
+  productName,
+  sellerOrderId,
+  purchasedQuantity,
+}: ReturnFormProps) {
+  const [open, setOpen] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  const [reason, setReason] = useState("defective");
+  const [description, setDescription] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [refundAmount, setRefundAmount] = useState<number | null>(null);
+  const [returnNumber, setReturnNumber] = useState("");
+
+  const handleSubmit = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+
+    if (quantity < 1 || quantity > purchasedQuantity) {
+      setError("Please select a valid return quantity.");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      setError("");
+
+      const response = await fetch(`${API_URL}/customer/returns`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sellerOrderId,
+          productId,
+          variantId,
+          quantity,
+          reason,
+          description: description.trim() || undefined,
+        }),
+      });
+
+      const result: ReturnApiResponse = await response.json();
+
+      if (!response.ok || !result.success || !result.data) {
+        throw new Error(
+          result.message || "Unable to submit return request.",
+        );
+      }
+
+      setRefundAmount(result.data.refundSummary.refundAmount);
+      setReturnNumber(result.data.returnRequest.returnNumber);
+      setOpen(false);
+      setDescription("");
+      setQuantity(1);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to submit return request.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      {returnNumber ? (
+        <div className="rounded-lg border border-green-200 bg-green-50 p-3">
+          <p className="text-sm font-semibold text-green-800">
+            Return request submitted successfully.
+          </p>
+
+          <p className="mt-1 text-xs text-green-700">
+            Return No: {returnNumber}
+          </p>
+
+          <p className="mt-1 text-sm font-semibold text-green-800">
+            Estimated Refund: {formatPrice(refundAmount ?? 0)}
+          </p>
+
+          <p className="mt-1 text-xs text-green-700">
+            Your request is pending review.
+          </p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen((previous) => !previous);
+            setError("");
+          }}
+          className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+        >
+          {open ? "Close Return Form" : "Request Return"}
+        </button>
+      )}
+
+      {open && (
+        <form
+          onSubmit={handleSubmit}
+          className="mt-4 rounded-lg border border-[#eee9e3] bg-[#faf9f7] p-4"
+        >
+          <h4 className="font-semibold text-[#24211e]">
+            Return: {productName}
+          </h4>
+
+          <label
+            htmlFor={`return-quantity-${sellerOrderId}-${variantId}`}
+            className="mt-4 block text-sm font-medium text-gray-700"
+          >
+            Return Quantity
+          </label>
+
+          <select
+            id={`return-quantity-${sellerOrderId}-${variantId}`}
+            value={quantity}
+            onChange={(event) => setQuantity(Number(event.target.value))}
+            className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+          >
+            {Array.from(
+              { length: purchasedQuantity },
+              (_, index) => index + 1,
+            ).map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+
+          <label
+            htmlFor={`return-reason-${sellerOrderId}-${variantId}`}
+            className="mt-4 block text-sm font-medium text-gray-700"
+          >
+            Return Reason
+          </label>
+
+          <select
+            id={`return-reason-${sellerOrderId}-${variantId}`}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="defective">Defective Product</option>
+            <option value="wrong_item">Wrong Item Received</option>
+            <option value="wrong_size">Wrong Size</option>
+            <option value="not_as_described">Not As Described</option>
+            <option value="quality_issue">Quality Issue</option>
+            <option value="other">Other</option>
+          </select>
+
+          <label
+            htmlFor={`return-description-${sellerOrderId}-${variantId}`}
+            className="mt-4 block text-sm font-medium text-gray-700"
+          >
+            Description (Optional)
+          </label>
+
+          <textarea
+            id={`return-description-${sellerOrderId}-${variantId}`}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            rows={4}
+            maxLength={1000}
+            placeholder="Explain why you want to return this product..."
+            className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+          />
+
+          <p className="mt-1 text-right text-xs text-gray-400">
+            {description.length}/1000 characters
+          </p>
+
+          {error && (
+            <p className="mt-3 text-sm text-red-600">{error}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="mt-3 rounded-lg bg-[#28231f] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#725b49] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {submitting ? "Submitting..." : "Submit Return Request"}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
 
 function OrderDetailsPage() {
   const { orderId } = useParams();
@@ -185,6 +568,7 @@ function OrderDetailsPage() {
         <h1 className="text-xl font-bold text-red-600">
           {error || "Order not found"}
         </h1>
+
         <button
           type="button"
           onClick={() => void fetchOrder()}
@@ -192,6 +576,7 @@ function OrderDetailsPage() {
         >
           Try Again
         </button>
+
         <Link
           to="/orders"
           className="mt-4 text-sm font-semibold text-[#725b49]"
@@ -219,9 +604,11 @@ function OrderDetailsPage() {
             <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#9b806b]">
               Order Information
             </p>
+
             <h1 className="mt-2 break-all text-2xl font-bold text-[#24211e] sm:text-3xl">
               {order.orderNumber}
             </h1>
+
             <p className="mt-2 text-sm text-gray-500">
               Placed on {formatDate(order.createdAt)}
             </p>
@@ -254,6 +641,7 @@ function OrderDetailsPage() {
                         <h3 className="font-semibold text-[#725b49]">
                           {storeName}
                         </h3>
+
                         <span
                           className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${statusClass(sellerOrder.status)}`}
                         >
@@ -300,8 +688,28 @@ function OrderDetailsPage() {
                               )}
 
                               <p className="mt-1 font-bold text-[#725b49]">
-                                {formatPrice(item.subtotal - item.discountAmount)}
+                                {formatPrice(
+                                  item.subtotal - item.discountAmount,
+                                )}
                               </p>
+
+                              {sellerOrder.status === "delivered" && (
+                                <>
+                                  <ReviewForm
+                                    productId={item.product}
+                                    productName={item.productName}
+                                    sellerOrderId={sellerOrder._id}
+                                  />
+
+                                  <ReturnForm
+                                    productId={item.product}
+                                    variantId={item.variant}
+                                    productName={item.productName}
+                                    sellerOrderId={sellerOrder._id}
+                                    purchasedQuantity={item.quantity}
+                                  />
+                                </>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -346,17 +754,23 @@ function OrderDetailsPage() {
               <div className="mt-5 space-y-5">
                 {order.statusHistory?.length ? (
                   order.statusHistory.map((history, index) => (
-                    <div key={`${history.changedAt}-${index}`} className="flex gap-3">
+                    <div
+                      key={`${history.changedAt}-${index}`}
+                      className="flex gap-3"
+                    >
                       <div className="mt-1 h-3 w-3 shrink-0 rounded-full bg-[#9b806b]" />
+
                       <div>
                         <p className="font-semibold capitalize text-[#24211e]">
                           {history.status}
                         </p>
+
                         {history.note && (
                           <p className="mt-1 text-sm text-gray-500">
                             {history.note}
                           </p>
                         )}
+
                         <p className="mt-1 text-xs text-gray-400">
                           {formatDate(history.changedAt)}
                         </p>
@@ -382,12 +796,18 @@ function OrderDetailsPage() {
                 <p className="font-semibold text-[#24211e]">
                   {address.recipientName}
                 </p>
+
                 <p>{address.phone}</p>
                 <p>{address.addressLine}</p>
+
                 <p>
                   {address.area}, {address.district}, {address.division}
                 </p>
-                {address.postalCode && <p>Postal Code: {address.postalCode}</p>}
+
+                {address.postalCode && (
+                  <p>Postal Code: {address.postalCode}</p>
+                )}
+
                 <p className="capitalize">Address Type: {address.label}</p>
               </div>
             </section>
@@ -429,6 +849,7 @@ function OrderDetailsPage() {
 
                 <div>
                   <p className="text-gray-500">Payment Status</p>
+
                   <span
                     className={`mt-1 inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${statusClass(order.paymentStatus)}`}
                   >
@@ -454,6 +875,7 @@ function OrderDetailsPage() {
                         <span className="text-sm font-semibold">
                           Attempt #{payment.attemptNumber}
                         </span>
+
                         <span
                           className={`rounded-full px-2 py-1 text-xs font-semibold capitalize ${statusClass(payment.status)}`}
                         >

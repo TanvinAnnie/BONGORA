@@ -11,6 +11,7 @@ import {
   unpublishProduct,
   getPublicProducts,
   getPublicProductById,
+  getPublicProductReviews,
   PublicProductFilters,
 } from "../services/product.service";
 import uploadToCloudinary from "../utils/cloudinaryUpload";
@@ -225,6 +226,72 @@ export const getPublicProductByIdController = async (
   }
 };
 
+// ============================================
+// Customer: Public Product Reviews
+// ============================================
+
+export const getPublicProductReviewsController = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const productId = req.params.productId;
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 10);
+
+    if (typeof productId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid product ID",
+      });
+      return;
+    }
+
+    if (
+      !Number.isInteger(page) ||
+      !Number.isInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid pagination values",
+      });
+      return;
+    }
+
+    const result = await getPublicProductReviews(
+      productId,
+      page,
+      limit,
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Product reviews fetched successfully",
+      data: result,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to fetch product reviews";
+
+    const statusCode =
+      message === "Invalid product ID" ||
+      message === "Invalid pagination values"
+        ? 400
+        : message === "Product not found"
+          ? 404
+          : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
+};
 // ============================================
 // Seller: Create Product
 // ============================================

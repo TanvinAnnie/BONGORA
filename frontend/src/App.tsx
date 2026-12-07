@@ -15,6 +15,8 @@ import AddressesPage from "./pages/customer/AddressesPage";
 import CheckoutPage from "./pages/customer/CheckoutPage";
 import OrderHistoryPage from "./pages/customer/OrderHistoryPage";
 import OrderDetailsPage from "./pages/customer/OrderDetailsPage";
+import MyReturnsPage from "./pages/customer/MyReturnsPage";
+import ReturnDetailsPage from "./pages/customer/ReturnDetailsPage";
 
 import NotFoundPage from "./pages/errors/NotFoundPage";
 
@@ -43,6 +45,13 @@ function App() {
           <Route
             path="/orders/:orderId"
             element={<OrderDetailsPage />}
+          />
+
+          {/* Customer returns */}
+          <Route path="/returns" element={<MyReturnsPage />} />
+          <Route
+            path="/returns/:returnId"
+            element={<ReturnDetailsPage />}
           />
 
           {/* Authentication */}

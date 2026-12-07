@@ -166,6 +166,13 @@ function Navbar() {
           >
             Collections
           </a>
+
+          <Link
+            to="/returns"
+            className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
+          >
+            My Returns
+          </Link>
         </div>
 
         {/* Search Bar */}
@@ -340,13 +347,22 @@ function Navbar() {
             >
               Collections
             </a>
+
             <Link
-  to="/orders"
-  className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
->
-  My Orders
-</Link>
-            
+              to="/orders"
+              onClick={() => setMenuOpen(false)}
+              className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
+            >
+              My Orders
+            </Link>
+
+            <Link
+              to="/returns"
+              onClick={() => setMenuOpen(false)}
+              className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
+            >
+              My Returns
+            </Link>
 
             <Link
               to="/wishlist"
