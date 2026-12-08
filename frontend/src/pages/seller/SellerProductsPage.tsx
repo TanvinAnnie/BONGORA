@@ -42,6 +42,8 @@ const SellerProductsPage = () => {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalProducts, setTotalProducts] = useState(0);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
   const fetchProducts = useCallback(async () => {
     try {
@@ -117,38 +119,123 @@ const SellerProductsPage = () => {
     return product.isPublished ? "published" : "draft";
   };
 
+  // Delete Product
+  const handleDelete = async (product: SellerProduct) => {
+    const productName = getProductName(product);
+
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${productName}"?`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(product._id);
+      setError("");
+
+      const response = await fetch(
+        `${API_URL}/seller/products/${product._id}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to delete product.",
+        );
+      }
+
+      if (products.length === 1 && page > 1) {
+        setPage((current) => current - 1);
+      } else {
+        await fetchProducts();
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to delete product.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Publish / Unpublish Product
+  const handlePublishToggle = async (product: SellerProduct) => {
+    const isPublished = getProductStatus(product) === "published";
+
+    try {
+      setUpdatingStatusId(product._id);
+      setError("");
+
+      const response = await fetch(
+        `${API_URL}/seller/products/${product._id}/${
+          isPublished ? "unpublish" : "publish"
+        }`,
+        {
+          method: "PATCH",
+          credentials: "include",
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Failed to update product status.",
+        );
+      }
+
+      await fetchProducts();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update product status.",
+      );
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
+
         {/* Header */}
-       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-  <div>
-    <h1 className="text-2xl font-bold text-gray-900">
-      My Products
-    </h1>
-    <p className="mt-1 text-sm text-gray-500">
-      Manage and monitor your store products.
-    </p>
-  </div>
+        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">
+              My Products
+            </h1>
+            <p className="mt-1 text-sm text-gray-500">
+              Manage and monitor your store products.
+            </p>
+          </div>
 
-  <div className="flex flex-wrap items-center gap-3">
-    <button
-      type="button"
-      onClick={() => void fetchProducts()}
-      disabled={loading}
-      className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-    >
-      Refresh
-    </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void fetchProducts()}
+              disabled={loading}
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+            >
+              Refresh
+            </button>
 
-    <Link
-      to="/seller/products/create"
-      className="rounded-lg bg-[#28231f] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#44382f]"
-    >
-      + Add New Product
-    </Link>
-  </div>
-</div>
+            <Link
+              to="/seller/products/create"
+              className="rounded-lg bg-[#28231f] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#44382f]"
+            >
+              + Add New Product
+            </Link>
+          </div>
+        </div>
 
         {/* Summary */}
         <div className="mb-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -210,6 +297,7 @@ const SellerProductsPage = () => {
                       <th className="px-5 py-4">Category</th>
                       <th className="px-5 py-4">Price</th>
                       <th className="px-5 py-4">Status</th>
+                      <th className="px-5 py-4">Actions</th>
                     </tr>
                   </thead>
 
@@ -263,6 +351,53 @@ const SellerProductsPage = () => {
                               {status}
                             </span>
                           </td>
+
+                          {/* Desktop Actions */}
+                          <td className="px-5 py-4">
+                            <div className="flex flex-wrap items-center gap-3">
+                              <Link
+                                to={`/seller/products/${product._id}/edit`}
+                                className="font-medium text-blue-600 hover:text-blue-800"
+                              >
+                                Edit
+                              </Link>
+
+                              <Link
+                                to={`/seller/products/${product._id}/variants`}
+                                className="font-medium text-purple-600 hover:text-purple-800"
+                              >
+                                Variants
+                              </Link>
+
+                              <button
+                                type="button"
+                                onClick={() => void handlePublishToggle(product)}
+                                disabled={updatingStatusId === product._id}
+                                className={`font-medium disabled:opacity-50 ${
+                                  status === "published"
+                                    ? "text-orange-600 hover:text-orange-800"
+                                    : "text-green-600 hover:text-green-800"
+                                }`}
+                              >
+                                {updatingStatusId === product._id
+                                  ? "Updating..."
+                                  : status === "published"
+                                    ? "Unpublish"
+                                    : "Publish"}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => void handleDelete(product)}
+                                disabled={deletingId === product._id}
+                                className="font-medium text-red-600 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {deletingId === product._id
+                                  ? "Deleting..."
+                                  : "Delete"}
+                              </button>
+                            </div>
+                          </td>
                         </tr>
                       );
                     })}
@@ -272,36 +407,88 @@ const SellerProductsPage = () => {
 
               {/* Mobile Cards */}
               <div className="divide-y divide-gray-100 md:hidden">
-                {products.map((product) => (
-                  <div key={product._id} className="flex gap-3 p-4">
-                    {getProductImage(product) ? (
-                      <img
-                        src={getProductImage(product)}
-                        alt={getProductName(product)}
-                        className="h-20 w-20 rounded-lg border object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-gray-100 text-2xl">
-                        📦
-                      </div>
-                    )}
+                {products.map((product) => {
+                  const status = getProductStatus(product);
 
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate font-semibold text-gray-900">
-                        {getProductName(product)}
-                      </h3>
-                      <p className="mt-1 text-sm text-gray-500">
-                        {getCategoryName(product)}
-                      </p>
-                      <p className="mt-1 font-semibold text-gray-900">
-                        ৳{Number(product.price ?? 0).toLocaleString("en-BD")}
-                      </p>
-                      <span className="mt-2 inline-block rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-700">
-                        {getProductStatus(product)}
-                      </span>
+                  return (
+                    <div key={product._id} className="flex gap-3 p-4">
+                      {getProductImage(product) ? (
+                        <img
+                          src={getProductImage(product)}
+                          alt={getProductName(product)}
+                          className="h-20 w-20 rounded-lg border object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-gray-100 text-2xl">
+                          📦
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate font-semibold text-gray-900">
+                          {getProductName(product)}
+                        </h3>
+
+                        <p className="mt-1 text-sm text-gray-500">
+                          {getCategoryName(product)}
+                        </p>
+
+                        <p className="mt-1 font-semibold text-gray-900">
+                          ৳{Number(product.price ?? 0).toLocaleString("en-BD")}
+                        </p>
+
+                        <span className="mt-2 inline-block rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-700">
+                          {status}
+                        </span>
+
+                        {/* Mobile Actions */}
+                        <div className="mt-3 flex flex-wrap items-center gap-4">
+                          <Link
+                            to={`/seller/products/${product._id}/edit`}
+                            className="text-sm font-medium text-blue-600 hover:text-blue-800"
+                          >
+                            Edit
+                          </Link>
+
+                          <Link
+                            to={`/seller/products/${product._id}/variants`}
+                            className="text-sm font-medium text-purple-600 hover:text-purple-800"
+                          >
+                            Variants
+                          </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => void handlePublishToggle(product)}
+                            disabled={updatingStatusId === product._id}
+                            className={`text-sm font-medium disabled:opacity-50 ${
+                              status === "published"
+                                ? "text-orange-600 hover:text-orange-800"
+                                : "text-green-600 hover:text-green-800"
+                            }`}
+                          >
+                            {updatingStatusId === product._id
+                              ? "Updating..."
+                              : status === "published"
+                                ? "Unpublish"
+                                : "Publish"}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(product)}
+                            disabled={deletingId === product._id}
+                            className="text-sm font-medium text-red-600 hover:text-red-800 disabled:opacity-50"
+                          >
+                            {deletingId === product._id
+                              ? "Deleting..."
+                              : "Delete"}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}

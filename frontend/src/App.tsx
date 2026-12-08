@@ -17,12 +17,15 @@ import OrderHistoryPage from "./pages/customer/OrderHistoryPage";
 import OrderDetailsPage from "./pages/customer/OrderDetailsPage";
 import MyReturnsPage from "./pages/customer/MyReturnsPage";
 import ReturnDetailsPage from "./pages/customer/ReturnDetailsPage";
+
 import SellerOrdersPage from "./pages/seller/SellerOrdersPage";
 import SellerOrderDetailsPage from "./pages/seller/SellerOrderDetailsPage";
 import SellerDashboardPage from "./pages/seller/SellerDashboardPage";
 import SellerStoreProfilePage from "./pages/seller/SellerStoreProfilePage";
 import SellerProductsPage from "./pages/seller/SellerProductsPage";
 import SellerCreateProductPage from "./pages/seller/SellerCreateProductPage";
+import SellerEditProductPage from "./pages/seller/SellerEditProductPage";
+import SellerProductVariantsPage from "./pages/seller/SellerProductVariantsPage";
 
 import NotFoundPage from "./pages/errors/NotFoundPage";
 
@@ -59,29 +62,48 @@ function App() {
             path="/returns/:returnId"
             element={<ReturnDetailsPage />}
           />
-          {/* Seller Orders */}
-<Route path="/seller/dashboard" element={<SellerDashboardPage />} />
-<Route
-  path="/seller/store"
-  element={<SellerStoreProfilePage />}
-/>
-<Route path="/seller/orders" element={<SellerOrdersPage />} />
-<Route
-  path="/seller/products"
-  element={<SellerProductsPage />}
-/>
-<Route
-  path="/seller/create-product"
-  element={<SellerCreateProductPage />}
-/>
-<Route
-  path="/seller/orders/:sellerOrderId"
-  element={<SellerOrderDetailsPage />}
-/>
 
           {/* Authentication */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+
+          {/* Seller dashboard */}
+          <Route
+            path="/seller/dashboard"
+            element={<SellerDashboardPage />}
+          />
+          <Route
+            path="/seller/store"
+            element={<SellerStoreProfilePage />}
+          />
+
+          {/* Seller products */}
+          <Route
+            path="/seller/products"
+            element={<SellerProductsPage />}
+          />
+          <Route
+            path="/seller/products/create"
+            element={<SellerCreateProductPage />}
+          />
+          <Route
+            path="/seller/products/:productId/edit"
+            element={<SellerEditProductPage />}
+          />
+          <Route
+            path="/seller/products/:productId/variants"
+            element={<SellerProductVariantsPage />}
+          />
+
+          {/* Seller orders */}
+          <Route
+            path="/seller/orders"
+            element={<SellerOrdersPage />}
+          />
+          <Route
+            path="/seller/orders/:sellerOrderId"
+            element={<SellerOrderDetailsPage />}
+          />
 
           {/* Not found */}
           <Route path="*" element={<NotFoundPage />} />
