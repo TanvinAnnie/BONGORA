@@ -24,6 +24,7 @@ import returnRoutes from "./routes/return.routes";
 import sellerReturnRoutes from "./routes/sellerReturn.routes";
 import notificationRoutes from "./routes/notification.routes";
 
+
 import errorHandler from "./middlewares/errorHandler.middleware";
 
 const app: Application = express();
@@ -67,6 +68,7 @@ app.use("/api/customer/reviews", reviewRoutes);
 app.use("/api/customer/returns", returnRoutes);
 app.use("/api/seller/returns", sellerReturnRoutes);
 app.use("/api/notifications", notificationRoutes);
+
 
 // Global error handler — must remain after all routes.
 app.use(errorHandler);

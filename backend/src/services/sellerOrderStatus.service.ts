@@ -1,9 +1,12 @@
 
 import mongoose from "mongoose";
 
-import SellerOrder from "../models/SellerOrder";
+import SellerOrder, {
+  type ISellerOrder,
+} from "../models/SellerOrder";
 import Order from "../models/Order";
 import { createCommissionForDeliveredSellerOrder } from "./commission.service";
+import { createNotification } from "./notification.service";
 
 type SellerOrderStatus =
   | "pending"
@@ -34,7 +37,7 @@ const allowedTransitions: Record<
 export const updateSellerOrderStatus = async (
   sellerId: string,
   sellerOrderId: string,
-  data: UpdateSellerOrderStatusInput
+  data: UpdateSellerOrderStatusInput,
 ) => {
   if (
     !mongoose.Types.ObjectId.isValid(sellerId) ||
@@ -45,107 +48,162 @@ export const updateSellerOrderStatus = async (
 
   const sellerObjectId = new mongoose.Types.ObjectId(sellerId);
   const sellerOrderObjectId = new mongoose.Types.ObjectId(
-    sellerOrderId
+    sellerOrderId,
   );
 
   const session = await mongoose.startSession();
 
-  let updatedSellerOrder = null;
-
   try {
-    await session.withTransaction(async () => {
-      // 1. Find Seller Order Owned by Seller
-      const sellerOrder = await SellerOrder.findOne({
-        _id: sellerOrderObjectId,
-        seller: sellerObjectId,
-      }).session(session);
+    let orderNumber = "";
+    let commissionId = "";
 
-      if (!sellerOrder) {
-        throw new Error("Seller order not found");
-      }
+    // 1. Execute Transaction
+    const updatedSellerOrder = await session.withTransaction(
+      async (): Promise<ISellerOrder> => {
+        // Find Seller Order Owned by Seller
+        const sellerOrder = await SellerOrder.findOne({
+          _id: sellerOrderObjectId,
+          seller: sellerObjectId,
+        }).session(session);
 
-      // 2. Validate Status Transition
-      const currentStatus =
-        sellerOrder.status as SellerOrderStatus;
+        if (!sellerOrder) {
+          throw new Error("Seller order not found");
+        }
 
-      const allowedNextStatuses =
-        allowedTransitions[currentStatus];
+        // Validate Status Transition
+        const currentStatus =
+          sellerOrder.status as SellerOrderStatus;
 
-      if (!allowedNextStatuses.includes(data.status)) {
-        throw new Error(
-          `Cannot change order status from ${currentStatus} to ${data.status}`
-        );
-      }
+        const allowedNextStatuses =
+          allowedTransitions[currentStatus];
 
-      // 3. Update Seller Order
-      sellerOrder.status = data.status;
+        if (!allowedNextStatuses.includes(data.status)) {
+          throw new Error(
+            `Cannot change order status from ${currentStatus} to ${data.status}`,
+          );
+        }
 
-      sellerOrder.statusHistory.push({
-        status: data.status,
-        note:
-          data.note?.trim() ||
-          `Order status updated to ${data.status}.`,
-        changedBy: sellerObjectId,
-        changedAt: new Date(),
-      });
+        // Update Seller Order
+        sellerOrder.status = data.status;
 
-      await sellerOrder.save({ session });
-
-      // 4. Create Commission when Seller Order is delivered.
-if (data.status === "delivered") {
-  await createCommissionForDeliveredSellerOrder(
-    sellerOrder,
-    session,
-  );
-}
-
-      // 4. Find Parent Order
-      const parentOrder = await Order.findById(
-        sellerOrder.order
-      ).session(session);
-
-      if (!parentOrder) {
-        throw new Error("Parent order not found");
-      }
-
-      // 5. Get All Seller Orders Under This Parent Order
-      const sellerOrders = await SellerOrder.find({
-        order: parentOrder._id,
-      }).session(session);
-
-      if (
-        sellerOrders.length !== parentOrder.sellerOrders.length
-      ) {
-        throw new Error(
-          "Seller order records do not match the parent order."
-        );
-      }
-
-      // 6. Synchronize Parent Order When All Sellers Deliver
-      const allDelivered =
-        sellerOrders.length > 0 &&
-        sellerOrders.every(
-          (item) => item.status === "delivered"
-        );
-
-      if (allDelivered && parentOrder.status !== "delivered") {
-        parentOrder.status = "delivered";
-
-        parentOrder.statusHistory.push({
-          status: "delivered",
-          note: "All seller orders have been successfully delivered.",
+        sellerOrder.statusHistory.push({
+          status: data.status,
+          note:
+            data.note?.trim() ||
+            `Order status updated to ${data.status}.`,
           changedBy: sellerObjectId,
           changedAt: new Date(),
         });
 
-        await parentOrder.save({ session });
-      }
+        await sellerOrder.save({ session });
 
-      updatedSellerOrder = sellerOrder;
-    });
+        // Create Commission when Seller Order is delivered
+        if (data.status === "delivered") {
+          const commission =
+            await createCommissionForDeliveredSellerOrder(
+              sellerOrder,
+              session,
+            );
+
+          commissionId = commission._id.toString();
+        }
+
+        // Find Parent Order
+        const parentOrder = await Order.findById(
+          sellerOrder.order,
+        ).session(session);
+
+        if (!parentOrder) {
+          throw new Error("Parent order not found");
+        }
+
+        orderNumber = parentOrder.orderNumber;
+
+        // Get All Seller Orders Under This Parent Order
+        const sellerOrders = await SellerOrder.find({
+          order: parentOrder._id,
+        }).session(session);
+
+        if (
+          sellerOrders.length !== parentOrder.sellerOrders.length
+        ) {
+          throw new Error(
+            "Seller order records do not match the parent order.",
+          );
+        }
+
+        // Synchronize Parent Order When All Sellers Deliver
+        const allDelivered =
+          sellerOrders.length > 0 &&
+          sellerOrders.every(
+            (item) => item.status === "delivered",
+          );
+
+        if (allDelivered && parentOrder.status !== "delivered") {
+          parentOrder.status = "delivered";
+
+          parentOrder.statusHistory.push({
+            status: "delivered",
+            note:
+              "All seller orders have been successfully delivered.",
+            changedBy: sellerObjectId,
+            changedAt: new Date(),
+          });
+
+          await parentOrder.save({ session });
+        }
+
+        // IMPORTANT: Return updated document from transaction
+        return sellerOrder;
+      },
+    );
 
     if (!updatedSellerOrder) {
       throw new Error("Unable to update seller order status.");
+    }
+
+    // 2. Create Customer Notification After Transaction Commits
+    const notificationTasks: Promise<unknown>[] = [
+      createNotification({
+        recipient: updatedSellerOrder.customer.toString(),
+        recipientRole: "customer",
+        notificationType: "order_status_updated",
+        title: "Order Status Updated",
+        message: `Your order ${orderNumber} has been updated to ${data.status}.`,
+        relatedOrder: updatedSellerOrder.order.toString(),
+        relatedSellerOrder: updatedSellerOrder._id.toString(),
+      }),
+    ];
+
+    // 3. Notify Seller When Commission Is Earned
+    if (data.status === "delivered" && commissionId) {
+      notificationTasks.push(
+        createNotification({
+          recipient: sellerObjectId.toString(),
+          recipientRole: "seller",
+          notificationType: "commission_earned",
+          title: "Commission Earned",
+          message: `Commission has been calculated for order ${orderNumber}.`,
+          relatedOrder: updatedSellerOrder.order.toString(),
+          relatedSellerOrder: updatedSellerOrder._id.toString(),
+          relatedCommission: commissionId,
+        }),
+      );
+    }
+
+    // 4. Notification failure must not roll back the order update
+    const notificationResults =
+      await Promise.allSettled(notificationTasks);
+
+    const failedNotifications = notificationResults.filter(
+      (result) => result.status === "rejected",
+    );
+
+    if (failedNotifications.length > 0) {
+      console.error(
+        `${failedNotifications.length} order status notification(s) could not be created.`,
+        failedNotifications,
+      );
     }
 
     return updatedSellerOrder;

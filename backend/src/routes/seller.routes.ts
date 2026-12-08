@@ -1,14 +1,18 @@
 
 import { Router } from "express";
+
 import sellerCommissionRoutes from "./sellerCommission.routes";
+
 import {
   applyAsSeller,
   getMyApplications,
 } from "../controllers/seller.controller";
+
 import {
   getStoreProfile,
   updateStoreProfile,
 } from "../controllers/store.controller";
+
 import {
   createProductController,
   getMyProductsController,
@@ -18,20 +22,28 @@ import {
   publishProductController,
   unpublishProductController,
 } from "../controllers/product.controller";
+
 import {
   createProductVariantController,
   getProductVariantsController,
   updateProductVariantController,
   deleteProductVariantController,
 } from "../controllers/productVariant.controller";
+
+import {
+  getSellerDashboardController,
+} from "../controllers/sellerDashboard.controller";
+
 import { authenticate } from "../middlewares/auth.middleware";
 import { authorizeRoles } from "../middlewares/role.middleware";
 import { validate } from "../middlewares/validation.middleware";
 import uploadProductImage from "../middlewares/upload.middleware";
+
 import {
   createProductSchema,
   updateProductSchema,
 } from "../validations/product.validation";
+
 import {
   createProductVariantSchema,
   updateProductVariantSchema,
@@ -43,19 +55,27 @@ const router = Router();
 router.post("/apply", authenticate, applyAsSeller);
 router.get("/my-applications", authenticate, getMyApplications);
 
+// Seller Dashboard
+router.get(
+  "/dashboard",
+  authenticate,
+  authorizeRoles("seller"),
+  getSellerDashboardController,
+);
+
 // Seller Store Profile
 router.get(
   "/store",
   authenticate,
   authorizeRoles("seller"),
-  getStoreProfile
+  getStoreProfile,
 );
 
 router.patch(
   "/store",
   authenticate,
   authorizeRoles("seller"),
-  updateStoreProfile
+  updateStoreProfile,
 );
 
 // Seller Product Management
@@ -65,21 +85,21 @@ router.post(
   authorizeRoles("seller"),
   uploadProductImage,
   validate(createProductSchema),
-  createProductController
+  createProductController,
 );
 
 router.get(
   "/products",
   authenticate,
   authorizeRoles("seller"),
-  getMyProductsController
+  getMyProductsController,
 );
 
 router.get(
   "/products/:productId",
   authenticate,
   authorizeRoles("seller"),
-  getProductByIdController
+  getProductByIdController,
 );
 
 router.patch(
@@ -88,28 +108,28 @@ router.patch(
   authorizeRoles("seller"),
   uploadProductImage,
   validate(updateProductSchema),
-  updateProductController
+  updateProductController,
 );
 
 router.delete(
   "/products/:productId",
   authenticate,
   authorizeRoles("seller"),
-  deleteProductController
+  deleteProductController,
 );
 
 router.patch(
   "/products/:productId/publish",
   authenticate,
   authorizeRoles("seller"),
-  publishProductController
+  publishProductController,
 );
 
 router.patch(
   "/products/:productId/unpublish",
   authenticate,
   authorizeRoles("seller"),
-  unpublishProductController
+  unpublishProductController,
 );
 
 // Seller Product Variant Management
@@ -118,14 +138,14 @@ router.post(
   authenticate,
   authorizeRoles("seller"),
   validate(createProductVariantSchema),
-  createProductVariantController
+  createProductVariantController,
 );
 
 router.get(
   "/products/:productId/variants",
   authenticate,
   authorizeRoles("seller"),
-  getProductVariantsController
+  getProductVariantsController,
 );
 
 router.patch(
@@ -133,15 +153,16 @@ router.patch(
   authenticate,
   authorizeRoles("seller"),
   validate(updateProductVariantSchema),
-  updateProductVariantController
+  updateProductVariantController,
 );
 
 router.delete(
   "/product-variants/:variantId",
   authenticate,
   authorizeRoles("seller"),
-  deleteProductVariantController
+  deleteProductVariantController,
 );
+
 // Seller Commission Management
 router.use("/commissions", sellerCommissionRoutes);
 
