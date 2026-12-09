@@ -1,7 +1,11 @@
 
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import User from "../models/User";
-import { RegisterInput } from "../validations/auth.validation";
+import {
+  RegisterInput,
+  UpdateProfileInput,
+} from "../validations/auth.validation";
 import { generateToken } from "../utils/jwt";
 
 // Customer Registration
@@ -42,16 +46,9 @@ export const loginUser = async (
   email: string,
   password: string
 ) => {
-  console.log("LOGIN FUNCTION CALLED");
-  console.log("LOGIN EMAIL:", email.toLowerCase());
-
   const user = await User.findOne({
     email: email.toLowerCase(),
   }).select("+password");
-
-  console.log("USER FOUND:", Boolean(user));
-  console.log("USER ROLE:", user?.role);
-  console.log("USER ACTIVE:", user?.isActive);
 
   if (!user) {
     throw new Error("Invalid email or password");
@@ -65,9 +62,6 @@ export const loginUser = async (
     password,
     user.password
   );
-
-  console.log("PASSWORD MATCH:", isPasswordValid);
-  console.log("========== END LOGIN DEBUG ==========");
 
   if (!isPasswordValid) {
     throw new Error("Invalid email or password");
@@ -84,5 +78,48 @@ export const loginUser = async (
       phone: user.phone,
       role: user.role,
     },
+  };
+};
+
+// Update Authenticated User Profile
+export const updateUserProfile = async (
+  userId: string,
+  data: UpdateProfileInput
+) => {
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    throw new Error("Invalid user ID");
+  }
+
+  const user = await User.findById(userId);
+
+  if (!user) {
+    throw new Error("User not found");
+  }
+
+  if (data.phone !== undefined && data.phone !== user.phone) {
+    const existingPhoneUser = await User.findOne({
+      phone: data.phone,
+      _id: { $ne: user._id },
+    });
+
+    if (existingPhoneUser) {
+      throw new Error("Phone number is already registered");
+    }
+
+    user.phone = data.phone;
+  }
+
+  if (data.name !== undefined) {
+    user.name = data.name;
+  }
+
+  await user.save();
+
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
   };
 };

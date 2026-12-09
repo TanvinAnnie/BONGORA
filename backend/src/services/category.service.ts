@@ -17,6 +17,7 @@ export const createCategory = async (data: {
   name: string;
   description?: string;
   image?: string;
+  parentCategory?: string | null;
 }) => {
   const slug = generateCategorySlug(data.name);
 
@@ -28,11 +29,27 @@ export const createCategory = async (data: {
     throw new Error("Category already exists");
   }
 
+  let parentCategoryId: mongoose.Types.ObjectId | null = null;
+
+  if (data.parentCategory) {
+    if (!mongoose.Types.ObjectId.isValid(data.parentCategory)) {
+      throw new Error("Invalid parent category ID");
+    }
+
+    const parent = await Category.findById(data.parentCategory);
+    if (!parent) {
+      throw new Error("Parent category not found");
+    }
+
+    parentCategoryId = parent._id;
+  }
+
   const category = await Category.create({
     name: data.name,
     slug,
     description: data.description,
     image: data.image,
+    parentCategory: parentCategoryId,
   });
 
   return category;
@@ -56,6 +73,7 @@ export const getAllCategories = async (
 
   const [categories, total] = await Promise.all([
     Category.find(filter)
+      .populate("parentCategory", "name slug")
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
@@ -80,6 +98,7 @@ export const getActiveCategories = async () => {
   return Category.find({
     isActive: true,
   })
+    .populate("parentCategory", "name slug")
     .sort({ name: 1 })
     .lean();
 };
@@ -91,6 +110,7 @@ export const updateCategory = async (
     name?: string;
     description?: string;
     image?: string;
+    parentCategory?: string | null;
     isActive?: boolean;
   }
 ) => {
@@ -128,6 +148,27 @@ export const updateCategory = async (
     category.image = data.image;
   }
 
+  if (data.parentCategory !== undefined) {
+    if (data.parentCategory === null || data.parentCategory === "") {
+      category.parentCategory = null;
+    } else {
+      if (!mongoose.Types.ObjectId.isValid(data.parentCategory)) {
+        throw new Error("Invalid parent category ID");
+      }
+
+      if (data.parentCategory === categoryId) {
+        throw new Error("Category cannot be its own parent");
+      }
+
+      const parent = await Category.findById(data.parentCategory);
+      if (!parent) {
+        throw new Error("Parent category not found");
+      }
+
+      category.parentCategory = parent._id;
+    }
+  }
+
   if (data.isActive !== undefined) {
     category.isActive = data.isActive;
   }
@@ -156,6 +197,14 @@ export const deleteCategory = async (categoryId: string) => {
 
   if (productExists) {
     throw new Error("Category is being used by products");
+  }
+
+  const childExists = await Category.exists({
+    parentCategory: category._id,
+  });
+
+  if (childExists) {
+    throw new Error("Category has subcategories");
   }
 
   await Category.deleteOne({

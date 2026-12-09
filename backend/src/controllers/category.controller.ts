@@ -14,7 +14,7 @@ export const createCategoryController = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { name, description, image } = req.body;
+    const { name, description, image, parentCategory } = req.body;
 
     if (
       typeof name !== "string" ||
@@ -50,10 +50,23 @@ export const createCategoryController = async (
       return;
     }
 
+    if (
+      parentCategory !== undefined &&
+      parentCategory !== null &&
+      typeof parentCategory !== "string"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid parent category ID",
+      });
+      return;
+    }
+
     const category = await createCategory({
       name: name.trim(),
       description,
       image,
+      parentCategory,
     });
 
     res.status(201).json({
@@ -65,7 +78,16 @@ export const createCategoryController = async (
     const message =
       error instanceof Error ? error.message : "Failed to create category";
 
-    res.status(message === "Category already exists" ? 409 : 500).json({
+    const statusCode =
+      message === "Invalid parent category ID"
+        ? 400
+        : message === "Parent category not found"
+        ? 404
+        : message === "Category already exists"
+        ? 409
+        : 500;
+
+    res.status(statusCode).json({
       success: false,
       message,
     });
@@ -164,7 +186,7 @@ export const updateCategoryController = async (
       return;
     }
 
-    const { name, description, image, isActive } = req.body;
+    const { name, description, image, parentCategory, isActive } = req.body;
 
     if (
       name !== undefined &&
@@ -212,10 +234,23 @@ export const updateCategoryController = async (
       return;
     }
 
+    if (
+      parentCategory !== undefined &&
+      parentCategory !== null &&
+      typeof parentCategory !== "string"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid parent category ID",
+      });
+      return;
+    }
+
     const category = await updateCategory(categoryId, {
       name: name?.trim(),
       description,
       image,
+      parentCategory,
       isActive,
     });
 
@@ -229,9 +264,12 @@ export const updateCategoryController = async (
       error instanceof Error ? error.message : "Failed to update category";
 
     const statusCode =
-      message === "Invalid category ID"
+      message === "Invalid category ID" ||
+      message === "Invalid parent category ID" ||
+      message === "Category cannot be its own parent"
         ? 400
-        : message === "Category not found"
+        : message === "Category not found" ||
+          message === "Parent category not found"
         ? 404
         : message === "Category already exists"
         ? 409
@@ -276,7 +314,8 @@ export const deleteCategoryController = async (
         ? 400
         : message === "Category not found"
         ? 404
-        : message === "Category is being used by products"
+        : message === "Category is being used by products" ||
+          message === "Category has subcategories"
         ? 409
         : 500;
 

@@ -1,0 +1,237 @@
+{
+  "info": {
+    "name": "BONGORA Marketplace API",
+    "description": "Postman collection for BONGORA Multi-Vendor Clothing E-Commerce Marketplace",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Customer\",\n  \"email\": \"customer@example.com\",\n  \"phone\": \"01711111111\",\n  \"password\": \"Password123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@example.com\",\n  \"password\": \"Password123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Name\",\n  \"phone\": \"01722222222\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public Catalog",
+      "item": [
+        {
+          "name": "List Active Categories",
+          "request": { "method": "GET", "url": "{{baseUrl}}/categories" }
+        },
+        {
+          "name": "List Public Products",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/products?page=1&limit=12"
+          }
+        },
+        {
+          "name": "List Active Stores",
+          "request": { "method": "GET", "url": "{{baseUrl}}/stores" }
+        }
+      ]
+    },
+    {
+      "name": "Customer Operations",
+      "item": [
+        {
+          "name": "Get Cart",
+          "request": { "method": "GET", "url": "{{baseUrl}}/customer/cart" }
+        },
+        {
+          "name": "Get Wishlist",
+          "request": { "method": "GET", "url": "{{baseUrl}}/customer/wishlist" }
+        },
+        {
+          "name": "Get Addresses",
+          "request": { "method": "GET", "url": "{{baseUrl}}/customer/addresses" }
+        },
+        {
+          "name": "Validate Checkout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"addressId\": \"<ADDRESS_ID>\",\n  \"paymentMethod\": \"cod\"\n}"
+            },
+            "url": "{{baseUrl}}/customer/checkout/validate"
+          }
+        },
+        {
+          "name": "Create Order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"addressId\": \"<ADDRESS_ID>\",\n  \"paymentMethod\": \"cod\"\n}"
+            },
+            "url": "{{baseUrl}}/customer/orders"
+          }
+        },
+        {
+          "name": "Get My Orders",
+          "request": { "method": "GET", "url": "{{baseUrl}}/customer/orders" }
+        },
+        {
+          "name": "Apply as Seller",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"storeName\": \"Dhaka Loom\",\n  \"storeDescription\": \"Handcrafted Bengali cotton clothing.\",\n  \"contactPhone\": \"01733333333\",\n  \"businessAddress\": \"Dhanmondi, Dhaka\"\n}"
+            },
+            "url": "{{baseUrl}}/seller/apply"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seller Operations",
+      "item": [
+        {
+          "name": "Seller Dashboard",
+          "request": { "method": "GET", "url": "{{baseUrl}}/seller/dashboard" }
+        },
+        {
+          "name": "Seller Store Profile",
+          "request": { "method": "GET", "url": "{{baseUrl}}/seller/store" }
+        },
+        {
+          "name": "Seller Products",
+          "request": { "method": "GET", "url": "{{baseUrl}}/seller/products" }
+        },
+        {
+          "name": "Seller Orders",
+          "request": { "method": "GET", "url": "{{baseUrl}}/seller/orders" }
+        },
+        {
+          "name": "Seller Returns",
+          "request": { "method": "GET", "url": "{{baseUrl}}/seller/returns" }
+        },
+        {
+          "name": "Seller Commissions Summary",
+          "request": { "method": "GET", "url": "{{baseUrl}}/seller/commissions/summary" }
+        }
+      ]
+    },
+    {
+      "name": "Admin Operations",
+      "item": [
+        {
+          "name": "Admin Dashboard",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/dashboard" }
+        },
+        {
+          "name": "Admin Users",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/users" }
+        },
+        {
+          "name": "Admin Seller Applications",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/seller-applications" }
+        },
+        {
+          "name": "Admin Stores",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/stores" }
+        },
+        {
+          "name": "Admin Categories",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/categories" }
+        },
+        {
+          "name": "Admin Products",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/products" }
+        },
+        {
+          "name": "Admin Coupons",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/coupons" }
+        },
+        {
+          "name": "Admin Reviews",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/reviews" }
+        },
+        {
+          "name": "Admin Returns",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/returns" }
+        },
+        {
+          "name": "Admin Payments",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/payments" }
+        },
+        {
+          "name": "Admin Commission Settings",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/commissions/settings" }
+        }
+      ]
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import mongoose, { Types } from "mongoose";
 
 import ReturnModel from "../models/Return";
 import SellerOrder from "../models/SellerOrder";
+import { createNotification } from "./notification.service";
 
 const ACTIVE_RETURN_STATUSES = [
   "pending",
@@ -357,6 +358,24 @@ export const createCustomerReturn = async (
     throw createServiceError(
       "Failed to complete the return request.",
       500,
+    );
+  }
+
+  try {
+    await createNotification({
+      recipient: result.returnRequest.seller.toString(),
+      recipientRole: "seller",
+      notificationType: "return_request_submitted",
+      title: "New Return Request",
+      message: `A return request (${result.returnRequest.returnNumber}) has been submitted for ${result.returnRequest.productName}.`,
+      relatedOrder: result.returnRequest.order.toString(),
+      relatedSellerOrder: result.returnRequest.sellerOrder.toString(),
+      relatedReturn: result.returnRequest._id.toString(),
+    });
+  } catch (notificationError) {
+    console.error(
+      "Failed to create return request notification:",
+      notificationError,
     );
   }
 

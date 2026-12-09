@@ -2,11 +2,13 @@
 import mongoose from "mongoose";
 import SellerApplication from "../models/SellerApplication";
 import Store from "../models/Store";
-import User from "../models/User";
+import User, { UserRole } from "../models/User";
 import Product from "../models/Product";
 import ProductVariant from "../models/ProductVariant";
 import Category from "../models/Category";
+import Order from "../models/Order";
 import cloudinary from "../config/cloudinary";
+import { createNotification } from "./notification.service";
 import { SellerApplicationStatus } from "../models/SellerApplication";
 import { StoreStatus } from "../models/Store";
 import { ProductStatus } from "../models/Product";
@@ -41,6 +43,8 @@ export const approveSellerApplication = async (
       application: unknown;
       store: unknown;
     } | null = null;
+    let applicantId = "";
+    let approvedStoreName = "";
 
     await session.withTransaction(async () => {
       const application = await SellerApplication.findOne({
@@ -102,6 +106,9 @@ export const approveSellerApplication = async (
 
       await application.save({ session });
 
+      applicantId = user._id.toString();
+      approvedStoreName = store.storeName;
+
       result = {
         application: {
           id: application._id,
@@ -120,6 +127,24 @@ export const approveSellerApplication = async (
 
     if (!result) {
       throw new Error("Seller approval failed");
+    }
+
+    if (applicantId) {
+      try {
+        await createNotification({
+          recipient: applicantId,
+          recipientRole: "seller",
+          notificationType: "seller_application_approved",
+          title: "Seller Application Approved",
+          message: `Congratulations! Your seller application for "${approvedStoreName}" has been approved.`,
+          relatedSellerApplication: applicationId,
+        });
+      } catch (notificationError) {
+        console.error(
+          "Failed to create seller approval notification:",
+          notificationError
+        );
+      }
     }
 
     return result;
@@ -202,6 +227,22 @@ export const rejectSellerApplication = async (
 
   await application.save();
 
+  try {
+    await createNotification({
+      recipient: application.user.toString(),
+      recipientRole: "customer",
+      notificationType: "seller_application_rejected",
+      title: "Seller Application Rejected",
+      message: `Your seller application for "${application.storeName}" was rejected. Reason: ${reason}`,
+      relatedSellerApplication: application._id.toString(),
+    });
+  } catch (notificationError) {
+    console.error(
+      "Failed to create seller rejection notification:",
+      notificationError
+    );
+  }
+
   return {
     id: application._id,
     status: application.status,
@@ -246,6 +287,35 @@ export const getAllStores = async (
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
+// Get Store Details for Admin
+export const getStoreByIdForAdmin = async (storeId: string) => {
+  if (!mongoose.Types.ObjectId.isValid(storeId)) {
+    throw new Error("Invalid store ID");
+  }
+
+  const store = await Store.findById(storeId)
+    .populate("owner", "name email phone role isActive")
+    .populate("application", "storeName status reviewedAt createdAt")
+    .lean();
+
+  if (!store) {
+    throw new Error("Store not found");
+  }
+
+  const [totalProducts, publishedProducts] = await Promise.all([
+    Product.countDocuments({ store: store._id }),
+    Product.countDocuments({ store: store._id, status: "published" }),
+  ]);
+
+  return {
+    store,
+    stats: {
+      totalProducts,
+      publishedProducts,
     },
   };
 };
@@ -495,5 +565,274 @@ export const deleteAdminProduct = async (productId: string) => {
   return {
     productId: product._id,
     message: "Product and its variants deleted successfully",
+  };
+};
+
+// Admin: Dashboard Analytics Summary
+export const getAdminDashboardSummary = async () => {
+  const [
+    userStats,
+    storeStats,
+    applicationStats,
+    productStats,
+    orderStats,
+    recentOrders,
+  ] = await Promise.all([
+    User.aggregate([
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          customers: {
+            $sum: { $cond: [{ $eq: ["$role", "customer"] }, 1, 0] },
+          },
+          sellers: {
+            $sum: { $cond: [{ $eq: ["$role", "seller"] }, 1, 0] },
+          },
+          admins: {
+            $sum: { $cond: [{ $eq: ["$role", "admin"] }, 1, 0] },
+          },
+          active: {
+            $sum: { $cond: ["$isActive", 1, 0] },
+          },
+          inactive: {
+            $sum: { $cond: ["$isActive", 0, 1] },
+          },
+        },
+      },
+    ]),
+    Store.aggregate([
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          active: {
+            $sum: { $cond: [{ $eq: ["$status", "active"] }, 1, 0] },
+          },
+          suspended: {
+            $sum: { $cond: [{ $eq: ["$status", "suspended"] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+    SellerApplication.aggregate([
+      {
+        $group: {
+          _id: null,
+          pending: {
+            $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+          },
+          approved: {
+            $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] },
+          },
+          rejected: {
+            $sum: { $cond: [{ $eq: ["$status", "rejected"] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+    Product.aggregate([
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          published: {
+            $sum: { $cond: [{ $eq: ["$status", "published"] }, 1, 0] },
+          },
+          draft: {
+            $sum: { $cond: [{ $eq: ["$status", "draft"] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+    Order.aggregate([
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          pending: {
+            $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+          },
+          delivered: {
+            $sum: { $cond: [{ $eq: ["$status", "delivered"] }, 1, 0] },
+          },
+          cancelled: {
+            $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] },
+          },
+          totalSales: {
+            $sum: {
+              $cond: [
+                { $ne: ["$status", "cancelled"] },
+                "$grandTotal",
+                0,
+              ],
+            },
+          },
+          paidRevenue: {
+            $sum: {
+              $cond: [
+                { $eq: ["$paymentStatus", "paid"] },
+                "$grandTotal",
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]),
+    Order.find()
+      .populate("customer", "name email")
+      .select("orderNumber grandTotal status paymentStatus paymentMethod createdAt")
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean(),
+  ]);
+
+  return {
+    users: userStats[0] ?? {
+      total: 0,
+      customers: 0,
+      sellers: 0,
+      admins: 0,
+      active: 0,
+      inactive: 0,
+    },
+    stores: storeStats[0] ?? {
+      total: 0,
+      active: 0,
+      suspended: 0,
+    },
+    sellerApplications: applicationStats[0] ?? {
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+    },
+    products: productStats[0] ?? {
+      total: 0,
+      published: 0,
+      draft: 0,
+    },
+    orders: orderStats[0] ?? {
+      total: 0,
+      pending: 0,
+      delivered: 0,
+      cancelled: 0,
+      totalSales: 0,
+      paidRevenue: 0,
+    },
+    recentOrders,
+  };
+};
+
+// Admin: Get All Users with Search, Filters & Pagination
+export const getAllUsers = async (
+  page: number = 1,
+  limit: number = 10,
+  search?: string,
+  role?: UserRole,
+  isActive?: boolean
+) => {
+  const filter: Record<string, unknown> = {};
+
+  if (search?.trim()) {
+    const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "i");
+    filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
+  }
+
+  if (role) {
+    filter.role = role;
+  }
+
+  if (isActive !== undefined) {
+    filter.isActive = isActive;
+  }
+
+  const skip = (page - 1) * limit;
+
+  const [users, total] = await Promise.all([
+    User.find(filter)
+      .select("name email phone role isActive createdAt updatedAt")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(filter),
+  ]);
+
+  return {
+    users,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
+// Admin: Update User Active Status
+export const updateUserStatus = async (
+  targetUserId: string,
+  adminId: string,
+  isActive: boolean
+) => {
+  if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+    throw new Error("Invalid user ID");
+  }
+
+  if (targetUserId === adminId) {
+    throw new Error("You cannot change your own active status");
+  }
+
+  const user = await User.findById(targetUserId);
+
+  if (!user) {
+    throw new Error("User not found");
+  }
+
+  user.isActive = isActive;
+  await user.save();
+
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    isActive: user.isActive,
+  };
+};
+
+// Admin: Update User Role
+export const updateUserRole = async (
+  targetUserId: string,
+  adminId: string,
+  role: UserRole
+) => {
+  if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+    throw new Error("Invalid user ID");
+  }
+
+  if (targetUserId === adminId) {
+    throw new Error("You cannot change your own role");
+  }
+
+  const user = await User.findById(targetUserId);
+
+  if (!user) {
+    throw new Error("User not found");
+  }
+
+  user.role = role;
+  await user.save();
+
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    isActive: user.isActive,
   };
 };

@@ -174,7 +174,7 @@ export const getAdminCouponById = async (
 
   const coupon = await Coupon.findById(couponId)
     .populate("createdBy", "name email")
-    .populate("eligibleProducts", "name price images");
+    .populate("eligibleProducts", "name price image");
 
   if (!coupon) {
     throw new Error("Coupon not found.");
@@ -332,8 +332,7 @@ export const updateAdminCoupon = async (
 
   coupon.applicability = nextData.applicability;
 
-//  coupon.eligibleProducts =
-  nextData.eligibleProducts.map(
+  coupon.eligibleProducts = nextData.eligibleProducts.map(
     (id: string) => new Types.ObjectId(id)
   );
 

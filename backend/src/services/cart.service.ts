@@ -34,7 +34,8 @@ export const getMyCart = async (customerId: string) => {
       populate: [
         {
           path: "category",
-          select: "name slug",
+          select: "name slug isActive",
+          match: { isActive: true },
         },
         {
           path: "store",
@@ -49,13 +50,100 @@ export const getMyCart = async (customerId: string) => {
     .lean();
 
   if (!cart) {
-    return await Cart.create({
+    const createdCart = await Cart.create({
       customer: customerId,
       items: [],
     });
+
+    return {
+      ...createdCart.toObject(),
+      subtotal: 0,
+      totalItems: 0,
+      hasUnavailableItems: false,
+      unavailableItems: [],
+    };
   }
 
-  return cart;
+  let subtotal = 0;
+  let totalItems = 0;
+  const unavailableItems: Array<{
+    productId?: string;
+    variantId?: string;
+    reason: string;
+  }> = [];
+
+  for (const item of cart.items) {
+    const product = item.product as unknown as {
+      _id?: { toString(): string };
+      price?: number;
+      status?: string;
+      category?: { _id?: unknown } | null;
+      store?: { status?: string } | null;
+    } | null;
+
+    const variant = item.variant as unknown as {
+      _id?: { toString(): string };
+      stock?: number;
+    } | null;
+
+    totalItems += item.quantity;
+
+    if (!product || product.status !== "published") {
+      unavailableItems.push({
+        productId: product?._id?.toString(),
+        variantId: variant?._id?.toString(),
+        reason: "Product is no longer available",
+      });
+      continue;
+    }
+
+    if (!product.store || product.store.status !== "active") {
+      unavailableItems.push({
+        productId: product._id?.toString(),
+        variantId: variant?._id?.toString(),
+        reason: "Store is currently unavailable",
+      });
+      continue;
+    }
+
+    if (!product.category) {
+      unavailableItems.push({
+        productId: product._id?.toString(),
+        variantId: variant?._id?.toString(),
+        reason: "Product category is inactive",
+      });
+      continue;
+    }
+
+    if (!variant) {
+      unavailableItems.push({
+        productId: product._id?.toString(),
+        reason: "Selected variant is no longer available",
+      });
+      continue;
+    }
+
+    if ((variant.stock ?? 0) < item.quantity) {
+      unavailableItems.push({
+        productId: product._id?.toString(),
+        variantId: variant._id?.toString(),
+        reason: `Insufficient stock (available: ${variant.stock ?? 0})`,
+      });
+      continue;
+    }
+
+    subtotal += (product.price ?? 0) * item.quantity;
+  }
+
+  subtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
+
+  return {
+    ...cart,
+    subtotal,
+    totalItems,
+    hasUnavailableItems: unavailableItems.length > 0,
+    unavailableItems,
+  };
 };
 
 // Add Product Variant to Cart

@@ -121,6 +121,14 @@ export const updateMyStore = async (
     store.deliveryCharge = data.deliveryCharge;
   }
 
+  if (data.logo !== undefined) {
+    store.logo = data.logo || undefined;
+  }
+
+  if (data.banner !== undefined) {
+    store.banner = data.banner || undefined;
+  }
+
   await store.save();
 
   return store;

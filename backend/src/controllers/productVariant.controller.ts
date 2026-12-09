@@ -152,6 +152,8 @@ export const updateProductVariantController = async (
         : message === "Store not found" ||
           message === "Product variant not found"
         ? 404
+        : message === "Your store is suspended"
+        ? 403
         : message.includes("duplicate key")
         ? 409
         : 500;
@@ -203,6 +205,8 @@ export const deleteProductVariantController = async (
         : message === "Store not found" ||
           message === "Product variant not found"
         ? 404
+        : message === "Your store is suspended"
+        ? 403
         : message.startsWith(
             "Cannot delete the last variant of a published product"
           )

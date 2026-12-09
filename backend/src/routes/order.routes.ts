@@ -6,7 +6,10 @@ import { authorizeRoles } from "../middlewares/role.middleware";
 import { validate } from "../middlewares/validation.middleware";
 
 import { checkoutSchema } from "../validations/checkout.validation";
-import { createOrderController } from "../controllers/order.controller";
+import {
+  createOrderController,
+  cancelOrderController,
+} from "../controllers/order.controller";
 
 const router = Router();
 
@@ -17,6 +20,14 @@ router.post(
   authorizeRoles("customer"),
   validate(checkoutSchema),
   createOrderController
+);
+
+// Customer Order Cancellation
+router.patch(
+  "/:orderId/cancel",
+  authenticate,
+  authorizeRoles("customer"),
+  cancelOrderController
 );
 
 export default router;

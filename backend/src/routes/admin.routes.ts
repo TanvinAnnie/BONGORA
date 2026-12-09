@@ -14,12 +14,17 @@ import {
   getSellerApplicationsList,
   rejectSeller,
   getAllStoresList,
+  getAdminStoreByIdController,
   suspendStoreController,
   reactivateStoreController,
   getAllAdminProductsController,
   getAdminProductByIdController,
   updateAdminProductStatusController,
   deleteAdminProductController,
+  getAdminDashboardController,
+  getAllUsersController,
+  updateUserStatusController,
+  updateUserRoleController,
 } from "../controllers/admin.controller";
 
 import {
@@ -36,16 +41,29 @@ router.get(
   "/dashboard",
   authenticate,
   authorizeRoles("admin"),
-  (_req, res) => {
-    res.status(200).json({
-      success: true,
-      message: "Welcome to BONGORA Admin Dashboard!",
-      data: {
-        role: "admin",
-        access: "granted",
-      },
-    });
-  }
+  getAdminDashboardController
+);
+
+// User Management
+router.get(
+  "/users",
+  authenticate,
+  authorizeRoles("admin"),
+  getAllUsersController
+);
+
+router.patch(
+  "/users/:userId/status",
+  authenticate,
+  authorizeRoles("admin"),
+  updateUserStatusController
+);
+
+router.patch(
+  "/users/:userId/role",
+  authenticate,
+  authorizeRoles("admin"),
+  updateUserRoleController
 );
 
 // Seller Application Management
@@ -78,6 +96,13 @@ router.get(
   authenticate,
   authorizeRoles("admin"),
   getAllStoresList
+);
+
+router.get(
+  "/stores/:storeId",
+  authenticate,
+  authorizeRoles("admin"),
+  getAdminStoreByIdController
 );
 
 router.patch(

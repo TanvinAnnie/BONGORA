@@ -6,6 +6,7 @@ export interface ICategory extends Document {
   slug: string;
   description?: string;
   image?: string;
+  parentCategory?: mongoose.Types.ObjectId | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -38,6 +39,12 @@ const categorySchema = new Schema<ICategory>(
     image: {
       type: String,
       trim: true,
+    },
+
+    parentCategory: {
+      type: Schema.Types.ObjectId,
+      ref: "Category",
+      default: null,
     },
 
     isActive: {

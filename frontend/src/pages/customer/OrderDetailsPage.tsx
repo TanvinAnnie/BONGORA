@@ -511,6 +511,8 @@ function OrderDetailsPage() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
   const fetchOrder = useCallback(async () => {
     if (!orderId) {
@@ -553,6 +555,38 @@ function OrderDetailsPage() {
   useEffect(() => {
     void fetchOrder();
   }, [fetchOrder]);
+
+  const handleCancelOrder = async () => {
+    if (!orderId || cancelling) return;
+
+    try {
+      setCancelling(true);
+      setCancelError("");
+
+      const response = await fetch(
+        `${API_URL}/customer/orders/${orderId}/cancel`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ note: "Cancelled by customer." }),
+        },
+      );
+
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to cancel order.");
+      }
+
+      await fetchOrder();
+    } catch (err) {
+      setCancelError(
+        err instanceof Error ? err.message : "Unable to cancel order.",
+      );
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -614,12 +648,31 @@ function OrderDetailsPage() {
             </p>
           </div>
 
-          <span
-            className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${statusClass(order.status)}`}
-          >
-            {order.status}
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {(order.status === "pending" || order.status === "confirmed") && (
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => void handleCancelOrder()}
+                className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+              >
+                {cancelling ? "Cancelling..." : "Cancel Order"}
+              </button>
+            )}
+
+            <span
+              className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${statusClass(order.status)}`}
+            >
+              {order.status}
+            </span>
+          </div>
         </div>
+
+        {cancelError && (
+          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {cancelError}
+          </div>
+        )}
 
         <div className="grid items-start gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">

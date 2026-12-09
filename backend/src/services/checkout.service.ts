@@ -4,6 +4,7 @@ import Address from "../models/Address";
 import Product from "../models/Product";
 import ProductVariant from "../models/ProductVariant";
 import Store from "../models/Store";
+import Category from "../models/Category";
 import Coupon from "../models/Coupon";
 import CouponUsage from "../models/CouponUsage";
 
@@ -130,6 +131,18 @@ export const validateCheckout = async (
     if (!store || store.status !== "active") {
       throw new Error(
         `The store selling "${product.name}" is currently unavailable.`,
+      );
+    }
+
+    // 5b. Verify Category
+    const category = await Category.findOne({
+      _id: product.category,
+      isActive: true,
+    });
+
+    if (!category) {
+      throw new Error(
+        `The category for "${product.name}" is currently unavailable.`,
       );
     }
 

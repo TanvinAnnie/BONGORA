@@ -1,8 +1,14 @@
 
 import { Request, Response } from "express";
-import { registerUser } from "../services/auth.service";
-import { registerSchema } from "../validations/auth.validation";
-import { loginUser } from "../services/auth.service";
+import {
+  registerUser,
+  loginUser,
+  updateUserProfile,
+} from "../services/auth.service";
+import {
+  registerSchema,
+  updateProfileSchema,
+} from "../validations/auth.validation";
 import { loginSchema } from "../validations/login.validation";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import User from "../models/User";
@@ -124,6 +130,53 @@ export const getMe = async (
     res.status(500).json({
       success: false,
       message: "Failed to fetch user profile",
+    });
+  }
+};
+
+// Update Logged-in User Profile
+export const updateMe = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const validation = updateProfileSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const updatedUser = await updateUserProfile(
+      req.user!.id,
+      validation.data
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      data: updatedUser,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to update profile";
+
+    const statusCode =
+      message === "Invalid user ID"
+        ? 400
+        : message === "User not found"
+        ? 404
+        : message === "Phone number is already registered"
+        ? 409
+        : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
     });
   }
 };

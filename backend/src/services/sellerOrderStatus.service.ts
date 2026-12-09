@@ -5,6 +5,7 @@ import SellerOrder, {
   type ISellerOrder,
 } from "../models/SellerOrder";
 import Order from "../models/Order";
+import ProductVariant from "../models/ProductVariant";
 import { createCommissionForDeliveredSellerOrder } from "./commission.service";
 import { createNotification } from "./notification.service";
 
@@ -97,6 +98,24 @@ export const updateSellerOrderStatus = async (
 
         await sellerOrder.save({ session });
 
+        // Restore variant stock when Seller Order is cancelled
+        if (data.status === "cancelled") {
+          for (const item of sellerOrder.items) {
+            await ProductVariant.updateOne(
+              {
+                _id: item.variant,
+                product: item.product,
+              },
+              {
+                $inc: {
+                  stock: item.quantity,
+                },
+              },
+              { session },
+            );
+          }
+        }
+
         // Create Commission when Seller Order is delivered
         if (data.status === "delivered") {
           const commission =
@@ -146,6 +165,26 @@ export const updateSellerOrderStatus = async (
             status: "delivered",
             note:
               "All seller orders have been successfully delivered.",
+            changedBy: sellerObjectId,
+            changedAt: new Date(),
+          });
+
+          await parentOrder.save({ session });
+        }
+
+        // Synchronize Parent Order When All Sellers Cancel
+        const allCancelled =
+          sellerOrders.length > 0 &&
+          sellerOrders.every(
+            (item) => item.status === "cancelled",
+          );
+
+        if (allCancelled && parentOrder.status !== "cancelled") {
+          parentOrder.status = "cancelled";
+
+          parentOrder.statusHistory.push({
+            status: "cancelled",
+            note: "All seller orders have been cancelled.",
             changedBy: sellerObjectId,
             changedAt: new Date(),
           });

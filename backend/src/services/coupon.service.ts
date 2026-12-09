@@ -5,6 +5,8 @@ import Coupon from "../models/Coupon";
 import CouponUsage from "../models/CouponUsage";
 import Cart from "../models/Cart";
 import Product from "../models/Product";
+import Store from "../models/Store";
+import Category from "../models/Category";
 
 interface CouponPreviewResult {
   coupon: {
@@ -106,6 +108,17 @@ throw error;
     if (!product || product.status !== "published") {
       throw new Error(
         "One or more products in your cart are no longer available."
+      );
+    }
+
+    const [activeStore, activeCategory] = await Promise.all([
+      Store.findOne({ _id: product.store, status: "active" }).select("_id"),
+      Category.findOne({ _id: product.category, isActive: true }).select("_id"),
+    ]);
+
+    if (!activeStore || !activeCategory) {
+      throw new Error(
+        `Product "${product.name}" is currently unavailable.`
       );
     }
 

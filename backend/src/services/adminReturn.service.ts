@@ -5,6 +5,7 @@ import Return, {
   ReturnStatus,
 } from "../models/Return";
 import { adjustCommissionForRefund } from "./commission.service";
+import { createNotification } from "./notification.service";
 
 interface AdminReturnFilters {
   page?: number;
@@ -264,7 +265,46 @@ export const updateAdminReturnStatus = async (
       );
     }
 
-    return updatedReturn;
+    const finalReturn = updatedReturn as IReturn;
+
+    try {
+      const tasks: Promise<unknown>[] = [
+        createNotification({
+          recipient: finalReturn.customer.toString(),
+          recipientRole: "customer",
+          notificationType: "return_request_updated",
+          title: `Return Request ${data.status === "refunded" ? "Refunded" : "Received"}`,
+          message: `Your return request (${finalReturn.returnNumber}) has been marked as ${data.status}.`,
+          relatedOrder: finalReturn.order.toString(),
+          relatedSellerOrder: finalReturn.sellerOrder.toString(),
+          relatedReturn: finalReturn._id.toString(),
+        }),
+      ];
+
+      if (data.status === "refunded") {
+        tasks.push(
+          createNotification({
+            recipient: finalReturn.seller.toString(),
+            recipientRole: "seller",
+            notificationType: "commission_adjusted",
+            title: "Commission Adjusted for Refund",
+            message: `Commission was adjusted for refunded return ${finalReturn.returnNumber}.`,
+            relatedOrder: finalReturn.order.toString(),
+            relatedSellerOrder: finalReturn.sellerOrder.toString(),
+            relatedReturn: finalReturn._id.toString(),
+          }),
+        );
+      }
+
+      await Promise.allSettled(tasks);
+    } catch (notificationError) {
+      console.error(
+        "Failed to create admin return notifications:",
+        notificationError,
+      );
+    }
+
+    return finalReturn;
   } finally {
     await session.endSession();
   }

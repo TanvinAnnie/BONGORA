@@ -45,7 +45,16 @@ export const getMyWishlist = async (customerId: string) => {
     return wishlist;
   }
 
-  return wishlist;
+  const wishlistObj = wishlist.toObject();
+  wishlistObj.products = (wishlistObj.products || []).filter((product) => {
+    const p = product as unknown as {
+      category?: unknown;
+      store?: unknown;
+    } | null;
+    return Boolean(p && p.category && p.store);
+  });
+
+  return wishlistObj;
 };
 
 // Add Product to Wishlist

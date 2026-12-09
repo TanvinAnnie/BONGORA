@@ -12,6 +12,7 @@ import Address from "../models/Address";
 import Product from "../models/Product";
 import ProductVariant from "../models/ProductVariant";
 import Store from "../models/Store";
+import Category from "../models/Category";
 import Coupon from "../models/Coupon";
 import CouponUsage from "../models/CouponUsage";
 import { createNotification } from "./notification.service";
@@ -273,6 +274,18 @@ export const createOrder = async (
         if (!store || store.status !== "active") {
           throw new Error(
             `The store selling "${product.name}" is currently unavailable.`,
+          );
+        }
+
+        // 5b. Verify Category
+        const category = await Category.findOne({
+          _id: product.category,
+          isActive: true,
+        }).session(session);
+
+        if (!category) {
+          throw new Error(
+            `The category for "${product.name}" is currently unavailable.`,
           );
         }
 
@@ -810,6 +823,167 @@ const confirmedOrder =
       sellerOrders: createdSellerOrders,
       payment: createdPayment,
     };
+  } finally {
+    await session.endSession();
+  }
+};
+
+// Cancel Customer Order and Restore Stock
+export const cancelCustomerOrder = async (
+  customerId: string,
+  orderId: string,
+  note?: string,
+) => {
+  if (
+    !mongoose.Types.ObjectId.isValid(customerId) ||
+    !mongoose.Types.ObjectId.isValid(orderId)
+  ) {
+    throw Object.assign(new Error("Invalid customer or order ID."), {
+      statusCode: 400,
+    });
+  }
+
+  const customerObjectId = new Types.ObjectId(customerId);
+  const orderObjectId = new Types.ObjectId(orderId);
+
+  const session = await mongoose.startSession();
+
+  try {
+    let cancelledOrder: mongoose.HydratedDocument<IOrder> | null = null;
+    let sellerNotifications: Array<{
+      sellerId: string;
+      sellerOrderId: string;
+      orderNumber: string;
+    }> = [];
+
+    await session.withTransaction(async () => {
+      const order = await Order.findOne({
+        _id: orderObjectId,
+        customer: customerObjectId,
+      }).session(session);
+
+      if (!order) {
+        throw Object.assign(new Error("Order not found."), {
+          statusCode: 404,
+        });
+      }
+
+      if (order.status === "cancelled") {
+        throw Object.assign(new Error("Order is already cancelled."), {
+          statusCode: 409,
+        });
+      }
+
+      if (order.status !== "pending" && order.status !== "confirmed") {
+        throw Object.assign(
+          new Error(
+            `Order cannot be cancelled in its current status (${order.status}).`,
+          ),
+          { statusCode: 409 },
+        );
+      }
+
+      const sellerOrders = await SellerOrder.find({
+        order: order._id,
+      }).session(session);
+
+      const nonCancellableSellerOrder = sellerOrders.find(
+        (so) =>
+          so.status !== "pending" &&
+          so.status !== "confirmed" &&
+          so.status !== "cancelled",
+      );
+
+      if (nonCancellableSellerOrder) {
+        throw Object.assign(
+          new Error(
+            `Order cannot be cancelled because a seller order is already ${nonCancellableSellerOrder.status}.`,
+          ),
+          { statusCode: 409 },
+        );
+      }
+
+      const cancelReason =
+        note?.trim() || "Order cancelled by customer.";
+
+      for (const sellerOrder of sellerOrders) {
+        if (sellerOrder.status === "cancelled") {
+          continue;
+        }
+
+        // Restore variant stock for each item
+        for (const item of sellerOrder.items) {
+          await ProductVariant.updateOne(
+            {
+              _id: item.variant,
+              product: item.product,
+            },
+            {
+              $inc: {
+                stock: item.quantity,
+              },
+            },
+            { session },
+          );
+        }
+
+        sellerOrder.status = "cancelled";
+        sellerOrder.statusHistory.push({
+          status: "cancelled",
+          note: cancelReason,
+          changedBy: customerObjectId,
+          changedAt: new Date(),
+        });
+
+        await sellerOrder.save({ session });
+
+        sellerNotifications.push({
+          sellerId: sellerOrder.seller.toString(),
+          sellerOrderId: sellerOrder._id.toString(),
+          orderNumber: order.orderNumber,
+        });
+      }
+
+      order.status = "cancelled";
+      order.statusHistory.push({
+        status: "cancelled",
+        note: cancelReason,
+        changedBy: customerObjectId,
+        changedAt: new Date(),
+      });
+
+      await order.save({ session });
+      cancelledOrder = order;
+    });
+
+    if (!cancelledOrder) {
+      throw new Error("Order cancellation failed.");
+    }
+
+    if (sellerNotifications.length > 0) {
+      try {
+        await Promise.allSettled(
+          sellerNotifications.map((item) =>
+            createNotification({
+              recipient: item.sellerId,
+              recipientRole: "seller",
+              notificationType: "order_status_updated",
+              title: "Order Cancelled by Customer",
+              message: `Order ${item.orderNumber} was cancelled by the customer.`,
+              relatedOrder: (cancelledOrder as mongoose.HydratedDocument<IOrder>)._id.toString(),
+              relatedSellerOrder: item.sellerOrderId,
+            }),
+          ),
+        );
+      } catch (notificationError) {
+        console.error(
+          "Failed to create seller cancellation notifications:",
+          notificationError,
+        );
+      }
+    }
+
+    return cancelledOrder;
   } finally {
     await session.endSession();
   }

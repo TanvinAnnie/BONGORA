@@ -1,6 +1,7 @@
 
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuth, type AuthUser } from "../../context/AuthContext";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -8,11 +9,13 @@ const API_URL =
 interface LoginResponse {
   success: boolean;
   message: string;
-  data?: unknown;
+  data?: AuthUser;
 }
 
 function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { refreshUser } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,7 +47,20 @@ function LoginPage() {
         throw new Error(result.message || "Login failed");
       }
 
-      navigate("/wishlist");
+      const authenticatedUser = (await refreshUser()) ?? result.data;
+      window.dispatchEvent(new Event("bongora:customer-data-changed"));
+
+      const from = (location.state as { from?: string } | null)?.from;
+
+      if (authenticatedUser?.role === "admin") {
+        navigate("/admin/dashboard");
+      } else if (authenticatedUser?.role === "seller") {
+        navigate("/seller/dashboard");
+      } else if (from && from !== "/login" && from !== "/register") {
+        navigate(from);
+      } else {
+        navigate("/dashboard");
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."

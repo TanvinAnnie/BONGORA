@@ -4,6 +4,7 @@ import mongoose, { Types } from "mongoose";
 import ReturnModel, {
   type ReturnStatus,
 } from "../models/Return";
+import { createNotification } from "./notification.service";
 
 // Create application errors with HTTP status codes.
 const createServiceError = (
@@ -168,7 +169,7 @@ export const reviewSellerReturn = async (
 
   const session = await mongoose.startSession();
 
-  let updatedReturn = null;
+  let updatedReturn: InstanceType<typeof ReturnModel> | null = null;
 
   try {
     await session.withTransaction(async () => {
@@ -214,7 +215,27 @@ export const reviewSellerReturn = async (
       );
     }
 
-    return updatedReturn;
+    const reviewedReturn = updatedReturn as InstanceType<typeof ReturnModel>;
+
+    try {
+      await createNotification({
+        recipient: reviewedReturn.customer.toString(),
+        recipientRole: "customer",
+        notificationType: "return_request_updated",
+        title: `Return Request ${data.status === "approved" ? "Approved" : "Rejected"}`,
+        message: `Your return request (${reviewedReturn.returnNumber}) has been ${data.status} by the seller.`,
+        relatedOrder: reviewedReturn.order.toString(),
+        relatedSellerOrder: reviewedReturn.sellerOrder.toString(),
+        relatedReturn: reviewedReturn._id.toString(),
+      });
+    } catch (notificationError) {
+      console.error(
+        "Failed to create seller return review notification:",
+        notificationError,
+      );
+    }
+
+    return reviewedReturn;
   } finally {
     await session.endSession();
   }

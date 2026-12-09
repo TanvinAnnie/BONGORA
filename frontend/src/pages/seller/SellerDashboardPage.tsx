@@ -249,6 +249,20 @@ function SellerDashboardPage() {
   >
     View All Orders
   </Link>
+
+  <Link
+    to="/seller/returns"
+    className="inline-flex items-center justify-center rounded-lg border border-[#28231f] px-5 py-3 text-sm font-semibold text-[#28231f] transition hover:bg-gray-100"
+  >
+    Returns
+  </Link>
+
+  <Link
+    to="/seller/commissions"
+    className="inline-flex items-center justify-center rounded-lg border border-[#28231f] px-5 py-3 text-sm font-semibold text-[#28231f] transition hover:bg-gray-100"
+  >
+    Commissions
+  </Link>
 </div>
         </div>
 

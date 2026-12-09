@@ -6,6 +6,7 @@ import {
   type FormEvent,
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -29,15 +30,52 @@ interface CartResponse {
 }
 
 function Navbar() {
+  const { user, logout } = useAuth();
   const [search, setSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [cartCount, setCartCount] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const navigate = useNavigate();
 
+  const dashboardPath =
+    user?.role === "admin"
+      ? "/admin/dashboard"
+      : user?.role === "seller"
+      ? "/seller/dashboard"
+      : "/dashboard";
+
   const fetchCustomerCounts = useCallback(async () => {
+    if (!user) {
+      setWishlistCount(0);
+      setCartCount(0);
+      setUnreadNotifications(0);
+      return;
+    }
+
     try {
+      const notifResponse = await fetch(
+        `${API_URL}/notifications/unread-count`,
+        {
+          method: "GET",
+          credentials: "include",
+        }
+      );
+
+      if (notifResponse.ok) {
+        const notifData = await notifResponse.json();
+        setUnreadNotifications(notifData.data?.unreadCount ?? 0);
+      } else {
+        setUnreadNotifications(0);
+      }
+
+      if (user.role !== "customer") {
+        setWishlistCount(0);
+        setCartCount(0);
+        return;
+      }
+
       const [wishlistResponse, cartResponse] = await Promise.all([
         fetch(`${API_URL}/customer/wishlist`, {
           method: "GET",
@@ -89,7 +127,7 @@ function Navbar() {
     } catch (error) {
       console.error("Failed to fetch customer counts:", error);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     fetchCustomerCounts();
@@ -131,6 +169,12 @@ function Navbar() {
     setMenuOpen(false);
   };
 
+  const handleLogout = async () => {
+    await logout();
+    setMenuOpen(false);
+    navigate("/login");
+  };
+
   return (
     <header className="sticky top-0 z-50 border-b border-gray-100 bg-white">
       <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
@@ -168,11 +212,20 @@ function Navbar() {
           </a>
 
           <Link
-            to="/returns"
+            to="/stores"
             className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
           >
-            My Returns
+            Stores
           </Link>
+
+          {user && (
+            <Link
+              to={dashboardPath}
+              className="text-sm font-medium text-gray-800 transition hover:text-gray-500"
+            >
+              Dashboard
+            </Link>
+          )}
         </div>
 
         {/* Search Bar */}
@@ -203,6 +256,35 @@ function Navbar() {
 
         {/* Action Icons */}
         <div className="flex shrink-0 items-center gap-4 sm:gap-5">
+          {/* Notifications */}
+          {user && (
+            <Link
+              to="/notifications"
+              aria-label={`Notifications, ${unreadNotifications} unread`}
+              className="relative text-gray-800 transition hover:text-gray-500"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+
+              {unreadNotifications > 0 && (
+                <span className="absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-black px-1 text-[10px] font-semibold text-white">
+                  {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                </span>
+              )}
+            </Link>
+          )}
+
           {/* Wishlist */}
           <Link
             to="/wishlist"
@@ -255,6 +337,42 @@ function Navbar() {
               </span>
             )}
           </Link>
+
+          {/* Auth Actions (Desktop) */}
+          <div className="hidden items-center gap-3 lg:flex">
+            {user ? (
+              <>
+                <Link
+                  to={dashboardPath}
+                  className="rounded-full border border-gray-200 px-3.5 py-1.5 text-xs font-semibold text-gray-800 transition hover:border-gray-400"
+                >
+                  {user.name.split(" ")[0]}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="rounded-full bg-[#171717] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-gray-700"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="text-xs font-semibold text-gray-800 transition hover:text-gray-500"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  to="/register"
+                  className="rounded-full bg-[#171717] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-gray-700"
+                >
+                  Register
+                </Link>
+              </>
+            )}
+          </div>
 
           {/* Mobile Menu Button */}
           <button
@@ -381,6 +499,58 @@ function Navbar() {
               Shopping Cart
               <span>{cartCount}</span>
             </Link>
+
+            <Link
+              to="/stores"
+              onClick={() => setMenuOpen(false)}
+              className="text-sm font-medium text-gray-800"
+            >
+              Discover Stores
+            </Link>
+
+            {user ? (
+              <>
+                <Link
+                  to={dashboardPath}
+                  onClick={() => setMenuOpen(false)}
+                  className="text-sm font-semibold text-[#92765f]"
+                >
+                  Dashboard ({user.role})
+                </Link>
+                <Link
+                  to="/notifications"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center justify-between text-sm font-medium text-gray-800"
+                >
+                  Notifications
+                  <span>{unreadNotifications}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="mt-2 rounded-lg bg-[#171717] px-4 py-2.5 text-left text-sm font-semibold text-white"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <div className="mt-2 flex gap-3">
+                <Link
+                  to="/login"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-center text-sm font-semibold text-gray-800"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  to="/register"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex-1 rounded-lg bg-[#171717] px-4 py-2.5 text-center text-sm font-semibold text-white"
+                >
+                  Register
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       )}

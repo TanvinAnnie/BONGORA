@@ -9,6 +9,10 @@ import Payment, {
 import Order from "../models/Order";
 import SellerOrder from "../models/SellerOrder";
 
+const createError = (message: string, statusCode: number): Error => {
+  return Object.assign(new Error(message), { statusCode });
+};
+
 // Admin Payment List Filters
 interface AdminPaymentFilters {
   page?: number;
@@ -74,7 +78,7 @@ export const getAdminPaymentById = async (
   paymentId: string
 ) => {
   if (!Types.ObjectId.isValid(paymentId)) {
-    throw new Error("Invalid payment ID.");
+    throw createError("Invalid payment ID.", 400);
   }
 
   const payment = await Payment.findById(paymentId)
@@ -85,7 +89,7 @@ export const getAdminPaymentById = async (
     .populate("customer", "name email phone");
 
   if (!payment) {
-    throw new Error("Payment not found.");
+    throw createError("Payment not found.", 404);
   }
 
   return payment;
@@ -96,7 +100,7 @@ export const verifyCodPayment = async (
   paymentId: string
 ) => {
   if (!Types.ObjectId.isValid(paymentId)) {
-    throw new Error("Invalid payment ID.");
+    throw createError("Invalid payment ID.", 400);
   }
 
   const paymentObjectId = new Types.ObjectId(paymentId);
@@ -130,15 +134,17 @@ export const verifyCodPayment = async (
       }).session(session);
 
       if (!order) {
-        throw new Error(
-          "Associated order is not eligible for COD verification."
+        throw createError(
+          "Associated order is not eligible for COD verification.",
+          409
         );
       }
 
       // 3. Verify Seller Orders Exist
       if (!order.sellerOrders.length) {
-        throw new Error(
-          "No seller orders found for this order."
+        throw createError(
+          "No seller orders found for this order.",
+          409
         );
       }
 
@@ -153,8 +159,9 @@ export const verifyCodPayment = async (
           (sellerOrder) => sellerOrder.status !== "delivered"
         )
       ) {
-        throw new Error(
-          "COD payment can only be verified after all seller orders are delivered."
+        throw createError(
+          "COD payment can only be verified after all seller orders are delivered.",
+          409
         );
       }
 

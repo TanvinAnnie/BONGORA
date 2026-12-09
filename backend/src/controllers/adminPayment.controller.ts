@@ -19,7 +19,7 @@ const getPaymentId = (req: AuthRequest): string => {
   const paymentId = req.params.paymentId;
 
   if (typeof paymentId !== "string" || !paymentId.trim()) {
-    throw new Error("Invalid payment ID.");
+    throw Object.assign(new Error("Invalid payment ID."), { statusCode: 400 });
   }
 
   return paymentId;

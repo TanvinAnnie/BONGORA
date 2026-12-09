@@ -1,0 +1,15 @@
+{
+  "name": "bongora-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "BONGORA Multi-Vendor Clothing E-Commerce Marketplace",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm run build:backend && npm run build:frontend",
+    "lint:frontend": "npm --prefix frontend run lint",
+    "seed:admin": "npm --prefix backend run seed:admin"
+  }
+}

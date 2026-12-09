@@ -35,6 +35,20 @@ export const updateStoreSchema = z
       .finite("Delivery charge must be a valid number")
       .min(0, "Delivery charge cannot be negative")
       .optional(),
+
+    logo: z
+      .string()
+      .trim()
+      .url("Logo must be a valid URL")
+      .or(z.literal(""))
+      .optional(),
+
+    banner: z
+      .string()
+      .trim()
+      .url("Banner must be a valid URL")
+      .or(z.literal(""))
+      .optional(),
   })
   .refine(
     (data) => Object.values(data).some((value) => value !== undefined),

@@ -63,6 +63,19 @@ export const getPublicProductsController = async (
       return;
     }
 
+    const storeParam = req.query.store ?? req.query.seller;
+
+    if (
+      typeof storeParam !== "undefined" &&
+      typeof storeParam !== "string"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid store/seller value",
+      });
+      return;
+    }
+
     if (
       typeof req.query.size !== "undefined" &&
       typeof req.query.size !== "string"
@@ -139,6 +152,7 @@ export const getPublicProductsController = async (
     const filters: PublicProductFilters = {
       search: req.query.search as string | undefined,
       category: req.query.category as string | undefined,
+      store: storeParam as string | undefined,
       size: req.query.size as string | undefined,
       color: req.query.color as string | undefined,
       minPrice,
@@ -450,7 +464,9 @@ export const getProductByIdController = async (
         ? 400
         : message === "Store not found" || message === "Product not found"
           ? 404
-          : 500;
+          : message === "Your store is suspended"
+            ? 403
+            : 500;
 
     res.status(statusCode).json({
       success: false,
@@ -577,7 +593,9 @@ export const deleteProductController = async (
         ? 400
         : message === "Store not found" || message === "Product not found"
           ? 404
-          : 500;
+          : message === "Your store is suspended"
+            ? 403
+            : 500;
 
     res.status(statusCode).json({
       success: false,
@@ -673,7 +691,9 @@ export const unpublishProductController = async (
         ? 400
         : message === "Store not found" || message === "Product not found"
           ? 404
-          : 500;
+          : message === "Your store is suspended"
+            ? 403
+            : 500;
 
     res.status(statusCode).json({
       success: false,

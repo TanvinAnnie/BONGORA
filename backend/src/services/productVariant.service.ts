@@ -166,6 +166,10 @@ export const updateProductVariant = async (
     throw new Error("Store not found");
   }
 
+  if (store.status !== "active") {
+    throw new Error("Your store is suspended");
+  }
+
   const variant = await ProductVariant.findById(variantId);
 
   if (!variant) {
@@ -221,6 +225,10 @@ export const deleteProductVariant = async (
 
   if (!store) {
     throw new Error("Store not found");
+  }
+
+  if (store.status !== "active") {
+    throw new Error("Your store is suspended");
   }
 
   const variant = await ProductVariant.findById(variantId);

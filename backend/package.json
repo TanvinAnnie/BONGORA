@@ -6,7 +6,8 @@
   "dev": "tsx watch src/server.ts",
   "build": "tsc",
   "start": "node dist/server.js",
-  "seed:admin": "tsx src/seeds/admin.seed.ts"
+  "seed:admin": "tsx src/seeds/admin.seed.ts",
+  "test:api": "tsx src/scripts/verify-api.ts"
 },
   "keywords": [],
   "author": "",

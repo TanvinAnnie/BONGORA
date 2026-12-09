@@ -18,6 +18,7 @@ import {
 export interface PublicProductFilters {
   search?: string;
   category?: string;
+  store?: string;
   minPrice?: number;
   maxPrice?: number;
   size?: string;
@@ -242,6 +243,10 @@ export const updateProduct = async (
     throw new Error("Store not found");
   }
 
+  if (store.status !== "active") {
+    throw new Error("Your store is suspended");
+  }
+
   const product = await Product.findOne({
     _id: productId,
     store: store._id,
@@ -343,6 +348,10 @@ export const deleteProduct = async (
 
   if (!store) {
     throw new Error("Store not found");
+  }
+
+  if (store.status !== "active") {
+    throw new Error("Your store is suspended");
   }
 
   const product = await Product.findOne({
@@ -469,6 +478,7 @@ export const getPublicProducts = async (
   const {
     search,
     category,
+    store,
     minPrice,
     maxPrice,
     size,
@@ -519,9 +529,38 @@ export const getPublicProducts = async (
   }
 
   // Only active stores can display public products.
-  const activeStoreIds = await Store.distinct("_id", {
-    status: "active",
-  });
+  let activeStoreIds: mongoose.Types.ObjectId[];
+
+  if (store?.trim()) {
+    const storeFilterValue = store.trim();
+    const selectedStore = mongoose.Types.ObjectId.isValid(storeFilterValue)
+      ? await Store.findOne({
+          status: "active",
+          $or: [{ _id: storeFilterValue }, { owner: storeFilterValue }],
+        }).select("_id")
+      : await Store.findOne({
+          slug: storeFilterValue.toLowerCase(),
+          status: "active",
+        }).select("_id");
+
+    if (!selectedStore) {
+      return {
+        products: [],
+        pagination: {
+          total: 0,
+          page,
+          limit,
+          totalPages: 0,
+        },
+      };
+    }
+
+    activeStoreIds = [selectedStore._id];
+  } else {
+    activeStoreIds = await Store.distinct("_id", {
+      status: "active",
+    });
+  }
 
   // Only active categories can display public products.
   let activeCategoryIds: mongoose.Types.ObjectId[];
