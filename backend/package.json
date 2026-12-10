@@ -7,7 +7,8 @@
   "build": "tsc",
   "start": "node dist/server.js",
   "seed:admin": "tsx src/seeds/admin.seed.ts",
-  "test:api": "tsx src/scripts/verify-api.ts"
+  "test:api": "tsx src/scripts/verify-api.ts",
+  "test:workflows": "tsx src/scripts/test-workflows.ts"
 },
   "keywords": [],
   "author": "",
