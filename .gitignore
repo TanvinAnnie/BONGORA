@@ -2,6 +2,8 @@ config.bat
 node_modules/
 
 # Environment
+.env
+.env.*
 # Build
 dist/
 build/
