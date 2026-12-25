@@ -1,6 +1,6 @@
 
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -70,6 +70,29 @@ interface CheckoutSummary {
   grandTotal: number;
 }
 
+interface CartStoreOption {
+  storeId: string;
+  storeName: string;
+  itemCount: number;
+  subtotal: number;
+}
+
+interface CartApiItem {
+  product: {
+    _id: string;
+    price: number;
+    store?: {
+      _id: string;
+      storeName: string;
+    };
+  };
+  quantity: number;
+}
+
+interface CartApiResponseData {
+  items: CartApiItem[];
+}
+
 interface OrderResult {
   order: {
     _id: string;
@@ -103,8 +126,14 @@ function formatPrice(amount: number) {
 
 function CheckoutPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [addresses, setAddresses] = useState<Address[]>([]);
+  const [cartStores, setCartStores] = useState<CartStoreOption[]>([]);
+  const [selectedStoreId, setSelectedStoreId] = useState(
+    searchParams.get("storeId") || "",
+  );
+  const initialStoreIdRef = useRef(searchParams.get("storeId") || "");
   const [selectedAddress, setSelectedAddress] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<
     "cod" | "simulated"
@@ -131,20 +160,71 @@ function CheckoutPage() {
       setLoading(true);
       setError("");
 
-      const response = await fetch(
-        `${API_URL}/customer/addresses`,
-        { credentials: "include" },
-      );
+      const [addressResponse, cartResponse] = await Promise.all([
+        fetch(`${API_URL}/customer/addresses`, {
+          credentials: "include",
+        }),
+        fetch(`${API_URL}/customer/cart`, {
+          credentials: "include",
+        }),
+      ]);
 
-      if (response.status === 401 || response.status === 403) {
+      if (
+        addressResponse.status === 401 ||
+        addressResponse.status === 403 ||
+        cartResponse.status === 401 ||
+        cartResponse.status === 403
+      ) {
         navigate("/login");
         return;
       }
 
-      const result: ApiResponse<Address[]> = await response.json();
+      const result: ApiResponse<Address[]> = await addressResponse.json();
 
-      if (!response.ok || !result.success) {
+      if (!addressResponse.ok || !result.success) {
         throw new Error(result.message || "Unable to load addresses.");
+      }
+
+      const cartResult: ApiResponse<CartApiResponseData> =
+        await cartResponse.json();
+
+      if (cartResponse.ok && cartResult.success) {
+        const storeMap = new Map<string, CartStoreOption>();
+
+        for (const item of cartResult.data?.items || []) {
+          const storeId = item.product?.store?._id;
+          if (!storeId) continue;
+
+          if (!storeMap.has(storeId)) {
+            storeMap.set(storeId, {
+              storeId,
+              storeName:
+                item.product.store?.storeName || "BONGORA Store",
+              itemCount: 0,
+              subtotal: 0,
+            });
+          }
+
+          const entry = storeMap.get(storeId)!;
+          entry.itemCount += item.quantity;
+          entry.subtotal += item.product.price * item.quantity;
+        }
+
+        const stores = Array.from(storeMap.values());
+        setCartStores(stores);
+
+        const requestedStoreId = initialStoreIdRef.current;
+        const validRequested = stores.some(
+          (store) => store.storeId === requestedStoreId,
+        );
+
+        if (validRequested) {
+          setSelectedStoreId(requestedStoreId);
+        } else if (stores.length > 0) {
+          setSelectedStoreId(stores[0].storeId);
+        } else {
+          setSelectedStoreId("");
+        }
       }
 
       const addressList = result.data || [];
@@ -185,6 +265,7 @@ function CheckoutPage() {
           credentials: "include",
           body: JSON.stringify({
             addressId: selectedAddress,
+            ...(selectedStoreId ? { storeId: selectedStoreId } : {}),
             paymentMethod,
             ...(couponCode.trim()
               ? { couponCode: couponCode.trim() }
@@ -217,17 +298,17 @@ function CheckoutPage() {
     } finally {
       setValidating(false);
     }
-  }, [selectedAddress, paymentMethod, couponCode, navigate]);
+  }, [selectedAddress, selectedStoreId, paymentMethod, couponCode, navigate]);
 
   useEffect(() => {
     void fetchAddresses();
   }, [fetchAddresses]);
 
   useEffect(() => {
-    if (selectedAddress) {
+    if (selectedAddress && (cartStores.length <= 1 || selectedStoreId)) {
       void validateCheckout();
     }
-  }, [selectedAddress, paymentMethod, validateCheckout]);
+  }, [selectedAddress, selectedStoreId, cartStores.length, paymentMethod, validateCheckout]);
 
   const placeOrder = async () => {
     if (!selectedAddress || placingOrder || !summary) return;
@@ -243,6 +324,7 @@ function CheckoutPage() {
         credentials: "include",
         body: JSON.stringify({
           addressId: selectedAddress,
+          ...(selectedStoreId ? { storeId: selectedStoreId } : {}),
           paymentMethod,
           ...(couponCode.trim()
             ? { couponCode: couponCode.trim() }
@@ -393,6 +475,36 @@ function CheckoutPage() {
             </button>
           )}
 
+          {cartStores.filter((store) => store.storeId !== selectedStoreId)
+            .length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const remaining = cartStores.filter(
+                  (store) => store.storeId !== selectedStoreId,
+                );
+                const nextStoreId = remaining[0].storeId;
+                setCartStores(remaining);
+                setSelectedStoreId(nextStoreId);
+                setSearchParams({ storeId: nextStoreId });
+                setPlacedOrder(null);
+                setPaymentCompleted(false);
+                setSuccess("");
+                setError("");
+                setCouponCode("");
+              }}
+              className="mt-4 w-full rounded-lg bg-[#725b49] px-5 py-3 text-sm font-semibold text-white hover:bg-[#5d493a]"
+            >
+              Checkout Next Store (
+              {
+                cartStores.filter(
+                  (store) => store.storeId !== selectedStoreId,
+                ).length
+              }{" "}
+              remaining)
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => navigate("/")}
@@ -461,6 +573,58 @@ function CheckoutPage() {
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
+            {cartStores.length > 1 && (
+              <section className="rounded-xl border border-[#eee9e3] bg-white p-5 sm:p-6">
+                <h2 className="text-xl font-bold text-[#24211e]">
+                  Select Store to Checkout
+                </h2>
+                <p className="mt-1 text-xs text-gray-500">
+                  Orders and payments are processed one store at a time. Items
+                  from other stores will remain in your cart.
+                </p>
+
+                <div className="mt-4 space-y-3">
+                  {cartStores.map((store) => (
+                    <label
+                      key={store.storeId}
+                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-4 transition ${
+                        selectedStoreId === store.storeId
+                          ? "border-[#725b49] bg-[#faf9f7]"
+                          : "border-gray-200 hover:border-gray-400"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="radio"
+                          name="checkoutStore"
+                          value={store.storeId}
+                          checked={selectedStoreId === store.storeId}
+                          onChange={() => {
+                            setSelectedStoreId(store.storeId);
+                            setSearchParams({ storeId: store.storeId });
+                          }}
+                          className="accent-[#725b49]"
+                        />
+                        <div>
+                          <p className="font-semibold text-[#24211e]">
+                            {store.storeName}
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            {store.itemCount}{" "}
+                            {store.itemCount === 1 ? "item" : "items"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="text-sm font-bold text-[#725b49]">
+                        {formatPrice(store.subtotal)}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+            )}
+
             <section className="rounded-xl border border-[#eee9e3] bg-white p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-xl font-bold text-[#24211e]">

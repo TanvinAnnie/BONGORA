@@ -127,6 +127,38 @@ function CartPage() {
     );
   }, [cart]);
 
+  const storeGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        storeId: string;
+        storeName: string;
+        items: CartItem[];
+        subtotal: number;
+      }
+    >();
+
+    for (const item of cart?.items || []) {
+      const storeId = item.product.store?._id || "unknown";
+      const storeName = item.product.store?.storeName || "BONGORA Store";
+
+      if (!groups.has(storeId)) {
+        groups.set(storeId, {
+          storeId,
+          storeName,
+          items: [],
+          subtotal: 0,
+        });
+      }
+
+      const group = groups.get(storeId)!;
+      group.items.push(item);
+      group.subtotal += item.product.price * item.quantity;
+    }
+
+    return Array.from(groups.values());
+  }, [cart]);
+
   const updateQuantity = async (
     variantId: string,
     quantity: number,
@@ -355,8 +387,61 @@ function CartPage() {
         )}
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-3">
-          <section className="space-y-5 lg:col-span-2">
-            {cart.items.map((item) => {
+          <section className="space-y-6 lg:col-span-2">
+            {storeGroups.length > 1 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                Your cart has items from {storeGroups.length} stores. Orders
+                and payments are placed one store at a time.
+              </div>
+            )}
+
+            {storeGroups.map((group) => {
+              const hasOutOfStockInGroup = group.items.some(
+                (item) => item.variant.stock === 0,
+              );
+
+              return (
+                <div
+                  key={group.storeId}
+                  className="space-y-4 rounded-2xl border border-[#eee9e3] bg-[#fcfbfa] p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee9e3] pb-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#9b806b]">
+                        Store
+                      </p>
+                      <h2 className="text-base font-bold text-[#24211e]">
+                        {group.storeName}
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-sm font-semibold text-[#725b49]">
+                        ৳{group.subtotal.toLocaleString("en-BD")}
+                      </span>
+
+                      {storeGroups.length > 1 && group.storeId !== "unknown" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/checkout?storeId=${group.storeId}`)
+                          }
+                          disabled={
+                            clearing ||
+                            Boolean(updatingId) ||
+                            Boolean(removingId) ||
+                            hasOutOfStockInGroup
+                          }
+                          className="rounded-lg bg-[#28231f] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#51463d] disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
+                        >
+                          Checkout This Store
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    {group.items.map((item) => {
               const variantId = item.variant._id;
               const isUpdating = updatingId === variantId;
               const isRemoving = removingId === variantId;
@@ -491,6 +576,10 @@ function CartPage() {
                   </div>
                 </article>
               );
+                    })}
+                  </div>
+                </div>
+              );
             })}
           </section>
 
@@ -525,16 +614,26 @@ function CartPage() {
 
             <button
               type="button"
-              onClick={() => navigate("/checkout")}
+              onClick={() =>
+                navigate(
+                  storeGroups.length === 1 &&
+                    storeGroups[0].storeId !== "unknown"
+                    ? `/checkout?storeId=${storeGroups[0].storeId}`
+                    : "/checkout",
+                )
+              }
               disabled={
                 clearing ||
                 Boolean(updatingId) ||
                 Boolean(removingId) ||
-                cart.items.some((item) => item.variant.stock === 0)
+                (storeGroups.length === 1 &&
+                  cart.items.some((item) => item.variant.stock === 0))
               }
               className="mt-7 w-full rounded-lg bg-[#28231f] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#51463d] disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
             >
-              Proceed to Checkout
+              {storeGroups.length > 1
+                ? "Checkout One Store at a Time"
+                : "Proceed to Checkout"}
             </button>
 
             <p className="mt-3 text-center text-xs leading-5 text-gray-400">

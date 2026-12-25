@@ -36,7 +36,9 @@ export const createOrderController = async (
       message.includes("empty") ||
       message.includes("quantity") ||
       message.includes("price") ||
-      message.includes("delivery charge")
+      message.includes("delivery charge") ||
+      message.includes("selected store") ||
+      message.includes("single store")
         ? 400
         : 500;
 

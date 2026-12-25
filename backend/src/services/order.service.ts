@@ -240,6 +240,7 @@ export const createOrder = async (
       }
 
       const sellerGroups = new Map<string, SellerOrderGroup>();
+      const orderedCartItems: typeof cart.items = [];
 
       let totalProductAmount = 0;
       let totalDeliveryCharge = 0;
@@ -260,11 +261,21 @@ export const createOrder = async (
           session,
         );
 
+        if (
+          data.storeId &&
+          product &&
+          product.store.toString() !== data.storeId
+        ) {
+          continue;
+        }
+
         if (!product || product.status !== "published") {
           throw new Error(
             "One or more products are no longer available.",
           );
         }
+
+        orderedCartItems.push(cartItem);
 
         // 5. Verify Store
         const store = await Store.findById(product.store).session(
@@ -371,6 +382,20 @@ export const createOrder = async (
 
         totalProductAmount = roundMoney(
           totalProductAmount + itemSubtotal,
+        );
+      }
+
+      if (sellerGroups.size === 0 || orderedCartItems.length === 0) {
+        throw new Error(
+          data.storeId
+            ? "No items found in your cart for the selected store."
+            : "Your shopping cart has no eligible items for checkout.",
+        );
+      }
+
+      if (sellerGroups.size > 1) {
+        throw new Error(
+          "Please select a single store to checkout. Orders must be placed one store at a time.",
         );
       }
 
@@ -530,7 +555,7 @@ export const createOrder = async (
       }
 
       // 15. Atomically Deduct Stock
-      for (const cartItem of cart.items) {
+      for (const cartItem of orderedCartItems) {
         const stockUpdate = await ProductVariant.updateOne(
           {
             _id: cartItem.variant,
@@ -716,15 +741,21 @@ export const createOrder = async (
 
       createdPayment = payment;
 
-      // 21. Clear Customer Cart
+      // 21. Remove Ordered Store Items from Customer Cart
+      const orderedVariantIds = orderedCartItems.map(
+        (item) => new Types.ObjectId(item.variant.toString()),
+      );
+
       const cartUpdate = await Cart.updateOne(
         {
           _id: cart._id,
           customer: customerObjectId,
         },
         {
-          $set: {
-            items: [],
+          $pull: {
+            items: {
+              variant: { $in: orderedVariantIds },
+            },
           },
         },
         { session },

@@ -119,6 +119,10 @@ export const validateCheckout = async (
     // 4. Verify Product
     const product = await Product.findById(productId);
 
+    if (data.storeId && product && product.store.toString() !== data.storeId) {
+      continue;
+    }
+
     if (!product || product.status !== "published") {
       throw new Error(
         "One or more products are no longer available.",
@@ -237,6 +241,20 @@ export const validateCheckout = async (
 
     totalProductAmount = roundMoney(
       totalProductAmount + itemSubtotal,
+    );
+  }
+
+  if (sellerGroups.size === 0) {
+    throw new Error(
+      data.storeId
+        ? "No items found in your cart for the selected store."
+        : "Your shopping cart has no eligible items for checkout.",
+    );
+  }
+
+  if (sellerGroups.size > 1) {
+    throw new Error(
+      "Please select a single store to checkout. Orders must be placed one store at a time.",
     );
   }
 

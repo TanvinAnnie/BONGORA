@@ -9,6 +9,14 @@ export const checkoutSchema = z.object({
       "Please provide a valid address ID"
     ),
 
+  storeId: z
+    .string()
+    .regex(
+      /^[0-9a-fA-F]{24}$/,
+      "Please provide a valid store ID"
+    )
+    .optional(),
+
   paymentMethod: z.enum(["cod", "simulated"]),
 
   couponCode: z
