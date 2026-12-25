@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { authenticate } from "../middlewares/auth.middleware";
 import { authorizeRoles } from "../middlewares/role.middleware";
+import uploadProductImage from "../middlewares/upload.middleware";
 
 import adminPaymentRoutes from "./adminPayment.routes";
 import adminCouponRoutes from "./adminCoupon.routes";
@@ -125,6 +126,7 @@ router.post(
   "/categories",
   authenticate,
   authorizeRoles("admin"),
+  uploadProductImage,
   createCategoryController
 );
 
@@ -139,6 +141,7 @@ router.patch(
   "/categories/:categoryId",
   authenticate,
   authorizeRoles("admin"),
+  uploadProductImage,
   updateCategoryController
 );
 

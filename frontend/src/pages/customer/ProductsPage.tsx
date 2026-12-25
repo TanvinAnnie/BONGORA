@@ -94,11 +94,13 @@ function ProductsPage() {
   const [filters, setFilters] = useState<Filters>({
     ...initialFilters,
     search: searchParams.get("search") || "",
+    category: searchParams.get("category") || "",
   });
 
   const [appliedFilters, setAppliedFilters] = useState<Filters>({
     ...initialFilters,
     search: searchParams.get("search") || "",
+    category: searchParams.get("category") || "",
   });
 
   // Pagination states

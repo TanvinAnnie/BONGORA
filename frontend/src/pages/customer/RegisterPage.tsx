@@ -18,6 +18,7 @@ function RegisterPage() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [recoverySecret, setRecoverySecret] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -39,6 +40,11 @@ function RegisterPage() {
       return;
     }
 
+    if (recoverySecret.trim() && recoverySecret.trim().length < 4) {
+      setError("Recovery secret must be at least 4 characters long.");
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -53,6 +59,9 @@ function RegisterPage() {
           email: email.trim(),
           phone: phone.trim(),
           password,
+          ...(recoverySecret.trim()
+            ? { recoverySecret: recoverySecret.trim() }
+            : {}),
         }),
       });
 
@@ -220,6 +229,25 @@ function RegisterPage() {
               placeholder="Confirm your password"
               autoComplete="new-password"
               required
+              className="w-full rounded-lg border border-stone-300 px-4 py-3 text-sm outline-none transition focus:border-stone-900"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="recoverySecret"
+              className="mb-2 block text-sm font-medium text-stone-700"
+            >
+              Recovery Secret Phrase (Optional, for Password Reset)
+            </label>
+
+            <input
+              id="recoverySecret"
+              type="password"
+              value={recoverySecret}
+              onChange={(event) => setRecoverySecret(event.target.value)}
+              placeholder="Min 4 characters (remember this for Forgot Password)"
+              minLength={4}
               className="w-full rounded-lg border border-stone-300 px-4 py-3 text-sm outline-none transition focus:border-stone-900"
             />
           </div>

@@ -13,6 +13,7 @@ import WishlistPage from "./pages/customer/WishlistPage";
 import CartPage from "./pages/customer/CartPage";
 import LoginPage from "./pages/customer/LoginPage";
 import RegisterPage from "./pages/customer/RegisterPage";
+import ForgotPasswordPage from "./pages/customer/ForgotPasswordPage";
 import AddressesPage from "./pages/customer/AddressesPage";
 import CheckoutPage from "./pages/customer/CheckoutPage";
 import OrderHistoryPage from "./pages/customer/OrderHistoryPage";
@@ -22,6 +23,7 @@ import ReturnDetailsPage from "./pages/customer/ReturnDetailsPage";
 import CustomerDashboardPage from "./pages/customer/CustomerDashboardPage";
 
 import NotificationsPage from "./pages/common/NotificationsPage";
+import AccountSecurityPage from "./pages/common/AccountSecurityPage";
 
 import SellerOrdersPage from "./pages/seller/SellerOrdersPage";
 import SellerOrderDetailsPage from "./pages/seller/SellerOrderDetailsPage";
@@ -67,6 +69,7 @@ function App() {
             {/* Authentication */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
             {/* Shared authenticated routes */}
             <Route
@@ -74,6 +77,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <NotificationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/account-security"
+              element={
+                <ProtectedRoute>
+                  <AccountSecurityPage />
                 </ProtectedRoute>
               }
             />

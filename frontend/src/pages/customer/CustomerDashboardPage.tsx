@@ -146,6 +146,7 @@ function CustomerDashboardPage() {
     { title: "Saved Addresses", desc: "Manage delivery locations", to: "/addresses" },
     { title: "My Returns", desc: "Track return & refund requests", to: "/returns" },
     { title: "Notifications", desc: "Order & account alerts", to: "/notifications" },
+    { title: "Account Security", desc: "Update password & recovery secret", to: "/account-security" },
   ];
 
   return (

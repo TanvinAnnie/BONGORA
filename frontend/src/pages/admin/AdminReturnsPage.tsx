@@ -37,7 +37,13 @@ function AdminReturnsPage() {
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Failed to load returns.");
       }
-      setReturns(Array.isArray(result.data) ? result.data : []);
+      setReturns(
+        Array.isArray(result.data?.returns)
+          ? result.data.returns
+          : Array.isArray(result.data)
+          ? result.data
+          : []
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load returns.");
     } finally {

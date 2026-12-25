@@ -3,41 +3,41 @@ import { Link } from "react-router-dom";
 
 function HeroSection() {
   return (
-    <section className="relative isolate overflow-hidden bg-[#eae6df]">
-      <div className="mx-auto grid min-h-[560px] max-w-7xl grid-cols-1 items-center gap-10 px-5 py-14 sm:px-8 md:min-h-[620px] md:grid-cols-2 lg:px-10 lg:py-20">
+    <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#fbf6ef] via-[#f4ebe0] to-[#eadcc9]">
+      <div className="mx-auto grid min-h-[540px] max-w-7xl grid-cols-1 items-center gap-10 px-5 py-14 sm:px-8 md:min-h-[600px] md:grid-cols-2 lg:px-10 lg:py-20">
 
         {/* Hero Content */}
         <div className="relative z-10 max-w-xl">
-          <span className="inline-block border-b border-[#8d8174] pb-2 text-[11px] font-semibold uppercase tracking-[0.25em] text-[#766b60]">
+          <span className="inline-block border-b-2 border-[#c96a2b] pb-2 text-[11px] font-semibold uppercase tracking-[0.25em] text-[#9a4d1a]">
             Discover the new season
           </span>
 
           <h1 className="mt-7 text-5xl font-light leading-[1.12] tracking-tight text-[#24211e] sm:text-6xl lg:text-7xl">
             Fashion is
-            <span className="block font-serif italic">
+            <span className="block font-serif italic text-[#8a4518]">
               your identity.
             </span>
           </h1>
 
           <p className="mt-6 max-w-md text-sm leading-7 text-[#6c6259] sm:text-base">
             Explore thoughtfully curated styles from independent fashion
-            stores. Find pieces that express who you are.
+            stores across Bangladesh. Find pieces that express who you are.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-4">
             <Link
               to="/products"
-              className="inline-flex min-h-12 items-center justify-center bg-[#24211e] px-8 text-xs font-semibold uppercase tracking-[0.15em] text-white transition duration-300 hover:bg-[#4a4037]"
+              className="inline-flex min-h-12 items-center justify-center rounded-sm bg-[#24211e] px-8 text-xs font-semibold uppercase tracking-[0.15em] text-white transition duration-300 hover:bg-[#c96a2b]"
             >
-              Explore Collection
+              Shop Now
               <span className="ml-4 text-base">→</span>
             </Link>
 
             <Link
-              to="/products"
-              className="inline-flex min-h-12 items-center justify-center border border-[#a69b90] px-7 text-xs font-semibold uppercase tracking-[0.15em] text-[#24211e] transition duration-300 hover:border-[#24211e]"
+              to="/stores"
+              className="inline-flex min-h-12 items-center justify-center rounded-sm border border-[#c96a2b]/60 bg-white/70 px-7 text-xs font-semibold uppercase tracking-[0.15em] text-[#24211e] transition duration-300 hover:border-[#24211e] hover:bg-white"
             >
-              Shop Now
+              Explore Stores
             </Link>
           </div>
 

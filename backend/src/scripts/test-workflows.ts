@@ -537,6 +537,117 @@ async function runWorkflowTests() {
       assert.strictEqual(buyerReadSellerNotif.status, 404);
     });
 
+    // 7. Forgot Password & Account Recovery Security Tests (Customer, Seller, Admin)
+    await check("Forgot Password securely resets Customer, Seller, and Admin passwords and rejects invalid inputs", async () => {
+      // Invalid email format rejected
+      const badEmail = await api(baseUrl, "/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: "not-an-email",
+          recoverySecret: "mysecret",
+          newPassword: "NewPassword123!",
+          confirmPassword: "NewPassword123!",
+        }),
+      });
+      assert.strictEqual(badEmail.status, 400);
+
+      // Password mismatch rejected
+      const mismatch = await api(baseUrl, "/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: buyerEmail,
+          recoverySecret: "mysecret",
+          newPassword: "NewPassword123!",
+          confirmPassword: "DifferentPassword123!",
+        }),
+      });
+      assert.strictEqual(mismatch.status, 400);
+
+      // Weak password rejected
+      const weakPass = await api(baseUrl, "/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: buyerEmail,
+          recoverySecret: "mysecret",
+          newPassword: "short",
+          confirmPassword: "short",
+        }),
+      });
+      assert.strictEqual(weakPass.status, 400);
+
+      // Cannot reset without recovery secret configured
+      const noSecret = await api(baseUrl, "/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: buyerEmail,
+          recoverySecret: "wrong-secret",
+          newPassword: "NewPassword123!",
+          confirmPassword: "NewPassword123!",
+        }),
+      });
+      assert.strictEqual(noSecret.status, 401);
+
+      // Configure recovery secrets for Customer, Seller, and Admin (authenticated)
+      for (const [cookie, currentPass, secret] of [
+        [buyerCookie, "Password123!", "BuyerSecret#1"],
+        [sellerCookie, "Password123!", "SellerSecret#1"],
+        [adminCookie, adminPassword, "AdminSecret#1"],
+      ] as const) {
+        const setSec = await api(baseUrl, "/auth/recovery-secret", {
+          method: "PATCH",
+          cookie,
+          body: JSON.stringify({
+            currentPassword: currentPass,
+            recoverySecret: secret,
+          }),
+        });
+        assert.strictEqual(setSec.status, 200);
+      }
+
+      // Wrong recovery secret rejected (cannot reset another user's password)
+      const wrongSec = await api(baseUrl, "/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({
+          email: adminEmail,
+          recoverySecret: "BuyerSecret#1",
+          newPassword: "HackedPassword123!",
+          confirmPassword: "HackedPassword123!",
+        }),
+      });
+      assert.strictEqual(wrongSec.status, 401);
+
+      // Valid recovery updates Customer, Seller, and Admin passwords; old fails, new succeeds
+      for (const [email, secret, oldPass, newPass] of [
+        [buyerEmail, "BuyerSecret#1", "Password123!", "BuyerNewPass123!"],
+        [sellerEmail, "SellerSecret#1", "Password123!", "SellerNewPass123!"],
+        [adminEmail, "AdminSecret#1", adminPassword, "AdminNewPass123!"],
+      ] as const) {
+        const resetRes = await api(baseUrl, "/auth/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({
+            email,
+            recoverySecret: secret,
+            newPassword: newPass,
+            confirmPassword: newPass,
+          }),
+        });
+        assert.strictEqual(resetRes.status, 200);
+
+        const oldLogin = await api(baseUrl, "/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password: oldPass }),
+        });
+        assert.strictEqual(oldLogin.status, 401);
+
+        const newLogin = await api(baseUrl, "/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password: newPass }),
+        });
+        assert.strictEqual(newLogin.status, 200);
+        assert.ok(extractCookie(newLogin.res));
+      }
+    });
+
     console.log(`\nAll ${passed} end-to-end workflow tests passed!`);
   } finally {
     // Restore original global commission setting

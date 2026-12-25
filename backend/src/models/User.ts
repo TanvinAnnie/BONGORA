@@ -8,6 +8,7 @@ export interface IUser extends Document {
   email: string;
   phone: string;
   password: string;
+  recoverySecretHash?: string;
   role: UserRole;
   isActive: boolean;
   createdAt: Date;
@@ -42,6 +43,11 @@ const userSchema = new Schema<IUser>(
       type: String,
       required: true,
       minlength: 8,
+      select: false,
+    },
+
+    recoverySecretHash: {
+      type: String,
       select: false,
     },
 

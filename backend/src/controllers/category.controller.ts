@@ -7,6 +7,7 @@ import {
   updateCategory,
   deleteCategory,
 } from "../services/category.service";
+import uploadToCloudinary from "../utils/cloudinaryUpload";
 
 // Create Category
 export const createCategoryController = async (
@@ -14,7 +15,7 @@ export const createCategoryController = async (
   res: Response
 ): Promise<void> => {
   try {
-    const { name, description, image, parentCategory } = req.body;
+    const { name, description, image, parentCategory } = req.body ?? {};
 
     if (
       typeof name !== "string" ||
@@ -50,6 +51,16 @@ export const createCategoryController = async (
       return;
     }
 
+    let resolvedImage = typeof image === "string" ? image.trim() : undefined;
+
+    if (req.file) {
+      const uploaded = await uploadToCloudinary(
+        req.file.buffer,
+        "bongora/categories"
+      );
+      resolvedImage = uploaded.secure_url;
+    }
+
     if (
       parentCategory !== undefined &&
       parentCategory !== null &&
@@ -65,7 +76,7 @@ export const createCategoryController = async (
     const category = await createCategory({
       name: name.trim(),
       description,
-      image,
+      image: resolvedImage,
       parentCategory,
     });
 
@@ -186,7 +197,8 @@ export const updateCategoryController = async (
       return;
     }
 
-    const { name, description, image, parentCategory, isActive } = req.body;
+    const { name, description, image, parentCategory, isActive } =
+      req.body ?? {};
 
     if (
       name !== undefined &&
@@ -223,15 +235,31 @@ export const updateCategoryController = async (
       return;
     }
 
-    if (
-      isActive !== undefined &&
-      typeof isActive !== "boolean"
-    ) {
-      res.status(400).json({
-        success: false,
-        message: "isActive must be a boolean",
-      });
-      return;
+    let resolvedImage = typeof image === "string" ? image.trim() : undefined;
+
+    if (req.file) {
+      const uploaded = await uploadToCloudinary(
+        req.file.buffer,
+        "bongora/categories"
+      );
+      resolvedImage = uploaded.secure_url;
+    }
+
+    let parsedIsActive: boolean | undefined;
+    if (isActive !== undefined) {
+      if (typeof isActive === "boolean") {
+        parsedIsActive = isActive;
+      } else if (isActive === "true") {
+        parsedIsActive = true;
+      } else if (isActive === "false") {
+        parsedIsActive = false;
+      } else {
+        res.status(400).json({
+          success: false,
+          message: "isActive must be a boolean",
+        });
+        return;
+      }
     }
 
     if (
@@ -249,9 +277,9 @@ export const updateCategoryController = async (
     const category = await updateCategory(categoryId, {
       name: name?.trim(),
       description,
-      image,
+      image: resolvedImage,
       parentCategory,
-      isActive,
+      isActive: parsedIsActive,
     });
 
     res.status(200).json({

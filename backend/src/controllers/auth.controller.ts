@@ -4,10 +4,16 @@ import {
   registerUser,
   loginUser,
   updateUserProfile,
+  resetPasswordWithRecoverySecret,
+  updateRecoverySecret,
+  changeUserPassword,
 } from "../services/auth.service";
 import {
   registerSchema,
   updateProfileSchema,
+  forgotPasswordSchema,
+  setRecoverySecretSchema,
+  changePasswordSchema,
 } from "../validations/auth.validation";
 import { loginSchema } from "../validations/login.validation";
 import { AuthRequest } from "../middlewares/auth.middleware";
@@ -197,4 +203,142 @@ export const logout = (
     success: true,
     message: "Logout successful",
   });
+};
+
+// Forgot Password (Public, Verified via Hashed Recovery Secret)
+export const forgotPassword = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const validation = forgotPasswordSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const { email, recoverySecret, newPassword } = validation.data;
+    const result = await resetPasswordWithRecoverySecret(
+      email,
+      recoverySecret,
+      newPassword
+    );
+
+    res.status(200).json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Password reset failed";
+
+    const statusCode =
+      message === "Invalid email or recovery secret" ? 401 : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
+};
+
+// Set / Update Recovery Secret (Authenticated)
+export const setRecoverySecret = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const validation = setRecoverySecretSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const result = await updateRecoverySecret(
+      req.user!.id,
+      validation.data.currentPassword,
+      validation.data.recoverySecret
+    );
+
+    res.status(200).json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to update recovery secret";
+
+    const statusCode =
+      message === "Current password is incorrect"
+        ? 401
+        : message === "Invalid user ID"
+        ? 400
+        : message === "User not found"
+        ? 404
+        : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
+};
+
+// Change Password (Authenticated)
+export const changePassword = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const validation = changePasswordSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const result = await changeUserPassword(
+      req.user!.id,
+      validation.data.currentPassword,
+      validation.data.newPassword
+    );
+
+    res.status(200).json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to change password";
+
+    const statusCode =
+      message === "Current password is incorrect"
+        ? 401
+        : message === "Invalid user ID"
+        ? 400
+        : message === "User not found"
+        ? 404
+        : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
 };
