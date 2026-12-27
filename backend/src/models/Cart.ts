@@ -5,6 +5,7 @@ export interface ICartItem {
   product: mongoose.Types.ObjectId;
   variant: mongoose.Types.ObjectId;
   quantity: number;
+  reservedUntil: Date;
 }
 
 export interface ICart extends Document {
@@ -33,6 +34,12 @@ const cartItemSchema = new Schema<ICartItem>(
       required: true,
       min: 1,
       default: 1,
+    },
+
+    reservedUntil: {
+      type: Date,
+      required: true,
+      default: () => new Date(Date.now() + 10 * 60 * 1000),
     },
   },
   {

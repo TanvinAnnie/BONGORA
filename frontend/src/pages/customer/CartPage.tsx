@@ -32,6 +32,7 @@ interface CartItem {
   product: CartProduct;
   variant: CartVariant;
   quantity: number;
+  reservedUntil?: string;
 }
 
 interface Cart {
@@ -58,6 +59,7 @@ function CartPage() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const notifyCustomerDataChanged = () => {
     window.dispatchEvent(
@@ -111,6 +113,37 @@ function CartPage() {
 
     return () => controller.abort();
   }, [fetchCart]);
+
+  useEffect(() => {
+    if (!cart?.items?.length) return;
+
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+
+      const hasExpired = cart.items.some(
+        (item) =>
+          item.reservedUntil &&
+          new Date(item.reservedUntil).getTime() <= current,
+      );
+
+      if (hasExpired) {
+        void fetchCart();
+        notifyCustomerDataChanged();
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [cart, fetchCart]);
+
+  const formatCountdown = (reservedUntil?: string) => {
+    if (!reservedUntil) return null;
+    const diffMs = Math.max(0, new Date(reservedUntil).getTime() - nowMs);
+    const totalSec = Math.floor(diffMs / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  };
 
   const subtotal = useMemo(() => {
     return (cart?.items || []).reduce(
@@ -388,6 +421,12 @@ function CartPage() {
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-3">
           <section className="space-y-6 lg:col-span-2">
+            <div className="rounded-xl border border-[#e7dfd6] bg-[#f8f4ef] px-4 py-3 text-xs text-[#6c5a4b]">
+              Stock is reserved for <strong>10 minutes</strong> when added to
+              your cart. If you do not confirm your order within 10 minutes,
+              the items are automatically removed and returned to store stock.
+            </div>
+
             {storeGroups.length > 1 && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                 Your cart has items from {storeGroups.length} stores. Orders
@@ -396,10 +435,6 @@ function CartPage() {
             )}
 
             {storeGroups.map((group) => {
-              const hasOutOfStockInGroup = group.items.some(
-                (item) => item.variant.stock === 0,
-              );
-
               return (
                 <div
                   key={group.storeId}
@@ -429,8 +464,7 @@ function CartPage() {
                           disabled={
                             clearing ||
                             Boolean(updatingId) ||
-                            Boolean(removingId) ||
-                            hasOutOfStockInGroup
+                            Boolean(removingId)
                           }
                           className="rounded-lg bg-[#28231f] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#51463d] disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
                         >
@@ -445,7 +479,7 @@ function CartPage() {
               const variantId = item.variant._id;
               const isUpdating = updatingId === variantId;
               const isRemoving = removingId === variantId;
-              const outOfStock = item.variant.stock === 0;
+              const countdown = formatCountdown(item.reservedUntil);
 
               return (
                 <article
@@ -508,8 +542,14 @@ function CartPage() {
                         </p>
 
                         <p className="mt-1 text-xs text-gray-400">
-                          Stock: {item.variant.stock}
+                          Remaining Store Stock: {item.variant.stock}
                         </p>
+
+                        {countdown && (
+                          <p className="mt-1 inline-block rounded bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            Reserved: {countdown}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-3">
@@ -543,7 +583,7 @@ function CartPage() {
                             disabled={
                               isUpdating ||
                               isRemoving ||
-                              item.quantity >= item.variant.stock
+                              item.variant.stock <= 0
                             }
                             onClick={() =>
                               void updateQuantity(
@@ -568,11 +608,6 @@ function CartPage() {
                       </div>
                     </div>
 
-                    {outOfStock && (
-                      <p className="text-sm font-medium text-red-600">
-                        This variant is currently out of stock.
-                      </p>
-                    )}
                   </div>
                 </article>
               );
@@ -625,9 +660,7 @@ function CartPage() {
               disabled={
                 clearing ||
                 Boolean(updatingId) ||
-                Boolean(removingId) ||
-                (storeGroups.length === 1 &&
-                  cart.items.some((item) => item.variant.stock === 0))
+                Boolean(removingId)
               }
               className="mt-7 w-full rounded-lg bg-[#28231f] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#51463d] disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
             >

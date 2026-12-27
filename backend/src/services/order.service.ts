@@ -16,6 +16,7 @@ import Category from "../models/Category";
 import Coupon from "../models/Coupon";
 import CouponUsage from "../models/CouponUsage";
 import { createNotification } from "./notification.service";
+import { releaseExpiredCartReservations } from "./cart.service";
 
 import { CheckoutInput } from "../validations/checkout.validation";
 
@@ -209,6 +210,8 @@ export const createOrder = async (
   }
 
   const customerObjectId = new Types.ObjectId(customerId);
+
+  await releaseExpiredCartReservations(customerId);
 
   const session = await mongoose.startSession();
 
@@ -554,27 +557,12 @@ export const createOrder = async (
         throw new Error("Invalid order total.");
       }
 
-      // 15. Atomically Deduct Stock
+      // 15. Verify Cart Reservation (stock was already deducted when added to cart)
+      const now = new Date();
       for (const cartItem of orderedCartItems) {
-        const stockUpdate = await ProductVariant.updateOne(
-          {
-            _id: cartItem.variant,
-            product: cartItem.product,
-            stock: { $gte: cartItem.quantity },
-          },
-          {
-            $inc: {
-              stock: -cartItem.quantity,
-            },
-          },
-          {
-            session,
-          },
-        );
-
-        if (stockUpdate.modifiedCount !== 1) {
+        if (cartItem.reservedUntil && cartItem.reservedUntil <= now) {
           throw new Error(
-            "Insufficient stock. Please update your cart and try again.",
+            "One or more cart item reservations have expired. Please re-add them to your cart.",
           );
         }
       }

@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 
 import Cart from "../models/Cart";
@@ -6,6 +5,9 @@ import Product from "../models/Product";
 import ProductVariant from "../models/ProductVariant";
 import Store from "../models/Store";
 import Category from "../models/Category";
+
+// 10-minute cart reservation window
+export const CART_RESERVATION_MS = 10 * 60 * 1000;
 
 // Validate MongoDB ObjectId
 const validateObjectId = (id: string, fieldName: string) => {
@@ -21,9 +23,60 @@ const validateQuantity = (quantity: number) => {
   }
 };
 
+// Release expired cart item reservations and restore stock atomically
+export const releaseExpiredCartReservations = async (
+  customerId?: string
+): Promise<void> => {
+  const now = new Date();
+  const query: Record<string, unknown> = {
+    "items.reservedUntil": { $lte: now },
+  };
+
+  if (customerId) {
+    query.customer = customerId;
+  }
+
+  const cartsWithExpired = await Cart.find(query).select("_id").lean();
+
+  for (const cartRef of cartsWithExpired) {
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const cart = await Cart.findById(cartRef._id).session(session);
+        if (!cart || cart.items.length === 0) return;
+
+        const cutoff = new Date();
+        const expiredItems = cart.items.filter(
+          (item) => item.reservedUntil && item.reservedUntil <= cutoff
+        );
+
+        if (expiredItems.length === 0) return;
+
+        for (const item of expiredItems) {
+          await ProductVariant.updateOne(
+            { _id: item.variant },
+            { $inc: { stock: item.quantity } },
+            { session }
+          );
+        }
+
+        cart.items = cart.items.filter(
+          (item) => !item.reservedUntil || item.reservedUntil > cutoff
+        );
+
+        await cart.save({ session });
+      });
+    } finally {
+      await session.endSession();
+    }
+  }
+};
+
 // Get Customer Cart
 export const getMyCart = async (customerId: string) => {
   validateObjectId(customerId, "customer ID");
+
+  await releaseExpiredCartReservations(customerId);
 
   const cart = await Cart.findOne({
     customer: customerId,
@@ -61,6 +114,7 @@ export const getMyCart = async (customerId: string) => {
       totalItems: 0,
       hasUnavailableItems: false,
       unavailableItems: [],
+      reservationMinutes: 10,
     };
   }
 
@@ -123,15 +177,6 @@ export const getMyCart = async (customerId: string) => {
       continue;
     }
 
-    if ((variant.stock ?? 0) < item.quantity) {
-      unavailableItems.push({
-        productId: product._id?.toString(),
-        variantId: variant._id?.toString(),
-        reason: `Insufficient stock (available: ${variant.stock ?? 0})`,
-      });
-      continue;
-    }
-
     subtotal += (product.price ?? 0) * item.quantity;
   }
 
@@ -143,10 +188,11 @@ export const getMyCart = async (customerId: string) => {
     totalItems,
     hasUnavailableItems: unavailableItems.length > 0,
     unavailableItems,
+    reservationMinutes: 10,
   };
 };
 
-// Add Product Variant to Cart
+// Add Product Variant to Cart (reserves stock for 10 minutes)
 export const addItemToCart = async (
   customerId: string,
   productId: string,
@@ -158,89 +204,111 @@ export const addItemToCart = async (
   validateObjectId(variantId, "variant ID");
   validateQuantity(quantity);
 
-  // Verify Product
-  const product = await Product.findOne({
-    _id: productId,
-    status: "published",
-  }).lean();
+  await releaseExpiredCartReservations(customerId);
 
-  if (!product) {
-    throw new Error("Product not found or unavailable");
-  }
+  const session = await mongoose.startSession();
 
-  // Verify Store
-  const store = await Store.findOne({
-    _id: product.store,
-    status: "active",
-  }).lean();
+  try {
+    await session.withTransaction(async () => {
+      // Verify Product
+      const product = await Product.findOne({
+        _id: productId,
+        status: "published",
+      })
+        .session(session)
+        .lean();
 
-  if (!store) {
-    throw new Error("Product store is unavailable");
-  }
+      if (!product) {
+        throw new Error("Product not found or unavailable");
+      }
 
-  // Verify Category
-  const category = await Category.findOne({
-    _id: product.category,
-    isActive: true,
-  }).lean();
+      // Verify Store
+      const store = await Store.findOne({
+        _id: product.store,
+        status: "active",
+      })
+        .session(session)
+        .lean();
 
-  if (!category) {
-    throw new Error("Product category is unavailable");
-  }
+      if (!store) {
+        throw new Error("Product store is unavailable");
+      }
 
-  // Verify Product Variant
-  const variant = await ProductVariant.findOne({
-    _id: variantId,
-    product: productId,
-  });
+      // Verify Category
+      const category = await Category.findOne({
+        _id: product.category,
+        isActive: true,
+      })
+        .session(session)
+        .lean();
 
-  if (!variant) {
-    throw new Error("Product variant not found");
-  }
+      if (!category) {
+        throw new Error("Product category is unavailable");
+      }
 
-  if (variant.stock < quantity) {
-    throw new Error("Insufficient stock for this variant");
-  }
+      // Atomically reserve stock from ProductVariant
+      const stockUpdate = await ProductVariant.updateOne(
+        {
+          _id: variantId,
+          product: productId,
+          stock: { $gte: quantity },
+        },
+        {
+          $inc: { stock: -quantity },
+        },
+        { session }
+      );
 
-  // Find or Create Customer Cart
-  let cart = await Cart.findOne({
-    customer: customerId,
-  });
+      if (stockUpdate.matchedCount === 0) {
+        const exists = await ProductVariant.exists({
+          _id: variantId,
+          product: productId,
+        }).session(session);
+        if (!exists) {
+          throw new Error("Product variant not found");
+        }
+        throw new Error("Insufficient stock for this variant");
+      }
 
-  if (!cart) {
-    cart = await Cart.create({
-      customer: customerId,
-      items: [],
+      let cart = await Cart.findOne({
+        customer: customerId,
+      }).session(session);
+
+      if (!cart) {
+        cart = new Cart({
+          customer: customerId,
+          items: [],
+        });
+      }
+
+      const reservedUntil = new Date(Date.now() + CART_RESERVATION_MS);
+
+      const existingItem = cart.items.find(
+        (item) => item.variant.toString() === variantId
+      );
+
+      if (existingItem) {
+        existingItem.quantity += quantity;
+        existingItem.reservedUntil = reservedUntil;
+      } else {
+        cart.items.push({
+          product: product._id,
+          variant: new mongoose.Types.ObjectId(variantId),
+          quantity,
+          reservedUntil,
+        });
+      }
+
+      await cart.save({ session });
     });
+  } finally {
+    await session.endSession();
   }
-
-  // Check Existing Cart Item
-  const existingItem = cart.items.find(
-    (item) => item.variant.toString() === variantId
-  );
-
-  if (existingItem) {
-    const updatedQuantity = existingItem.quantity + quantity;
-
-    if (updatedQuantity > variant.stock) {
-      throw new Error("Requested quantity exceeds available stock");
-    }
-
-    existingItem.quantity = updatedQuantity;
-  } else {
-    cart.items.push({
-      product: product._id,
-      variant: variant._id,
-      quantity,
-    });
-  }
-
-  await cart.save();
 
   return getMyCart(customerId);
 };
 
-// Update Cart Item Quantity
+// Update Cart Item Quantity (adjusts reserved stock & resets 10-min timer)
 export const updateCartItemQuantity = async (
   customerId: string,
   variantId: string,
@@ -250,71 +318,101 @@ export const updateCartItemQuantity = async (
   validateObjectId(variantId, "variant ID");
   validateQuantity(quantity);
 
-  const cart = await Cart.findOne({
-    customer: customerId,
-  });
+  await releaseExpiredCartReservations(customerId);
 
-  if (!cart) {
-    throw new Error("Cart not found");
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      const cart = await Cart.findOne({
+        customer: customerId,
+      }).session(session);
+
+      if (!cart) {
+        throw new Error("Cart not found");
+      }
+
+      const cartItem = cart.items.find(
+        (item) => item.variant.toString() === variantId
+      );
+
+      if (!cartItem) {
+        throw new Error("Cart item not found or reservation expired");
+      }
+
+      const product = await Product.findOne({
+        _id: cartItem.product,
+        status: "published",
+      })
+        .session(session)
+        .lean();
+
+      if (!product) {
+        throw new Error("Product is unavailable");
+      }
+
+      const store = await Store.findOne({
+        _id: product.store,
+        status: "active",
+      })
+        .session(session)
+        .lean();
+
+      if (!store) {
+        throw new Error("Product store is unavailable");
+      }
+
+      const category = await Category.findOne({
+        _id: product.category,
+        isActive: true,
+      })
+        .session(session)
+        .lean();
+
+      if (!category) {
+        throw new Error("Product category is unavailable");
+      }
+
+      const delta = quantity - cartItem.quantity;
+
+      if (delta > 0) {
+        const stockUpdate = await ProductVariant.updateOne(
+          {
+            _id: variantId,
+            product: cartItem.product,
+            stock: { $gte: delta },
+          },
+          { $inc: { stock: -delta } },
+          { session }
+        );
+
+        if (stockUpdate.modifiedCount !== 1) {
+          throw new Error("Requested quantity exceeds available stock");
+        }
+      } else if (delta < 0) {
+        await ProductVariant.updateOne(
+          {
+            _id: variantId,
+            product: cartItem.product,
+          },
+          { $inc: { stock: Math.abs(delta) } },
+          { session }
+        );
+      }
+
+      cartItem.quantity = quantity;
+      cartItem.reservedUntil = new Date(Date.now() + CART_RESERVATION_MS);
+
+      await cart.save({ session });
+    });
+  } finally {
+    await session.endSession();
   }
-
-  const cartItem = cart.items.find(
-    (item) => item.variant.toString() === variantId
-  );
-
-  if (!cartItem) {
-    throw new Error("Cart item not found");
-  }
-
-  // Verify current Product and Variant availability
-  const product = await Product.findOne({
-    _id: cartItem.product,
-    status: "published",
-  }).lean();
-
-  if (!product) {
-    throw new Error("Product is unavailable");
-  }
-
-  const store = await Store.findOne({
-    _id: product.store,
-    status: "active",
-  }).lean();
-
-  if (!store) {
-    throw new Error("Product store is unavailable");
-  }
-
-  const category = await Category.findOne({
-    _id: product.category,
-    isActive: true,
-  }).lean();
-
-  if (!category) {
-    throw new Error("Product category is unavailable");
-  }
-
-  const variant = await ProductVariant.findOne({
-    _id: variantId,
-    product: cartItem.product,
-  });
-
-  if (!variant) {
-    throw new Error("Product variant not found");
-  }
-
-  if (quantity > variant.stock) {
-    throw new Error("Requested quantity exceeds available stock");
-  }
-
-  cartItem.quantity = quantity;
-
-  await cart.save();
 
   return getMyCart(customerId);
 };
 
-// Remove Item from Cart
+// Remove Item from Cart (restores reserved stock)
 export const removeItemFromCart = async (
   customerId: string,
   variantId: string
@@ -322,46 +420,81 @@ export const removeItemFromCart = async (
   validateObjectId(customerId, "customer ID");
   validateObjectId(variantId, "variant ID");
 
-  const cart = await Cart.findOne({
-    customer: customerId,
-  });
+  await releaseExpiredCartReservations(customerId);
 
-  if (!cart) {
-    throw new Error("Cart not found");
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      const cart = await Cart.findOne({
+        customer: customerId,
+      }).session(session);
+
+      if (!cart) {
+        throw new Error("Cart not found");
+      }
+
+      const targetItem = cart.items.find(
+        (item) => item.variant.toString() === variantId
+      );
+
+      if (!targetItem) {
+        throw new Error("Cart item not found");
+      }
+
+      await ProductVariant.updateOne(
+        { _id: targetItem.variant },
+        { $inc: { stock: targetItem.quantity } },
+        { session }
+      );
+
+      cart.items = cart.items.filter(
+        (item) => item.variant.toString() !== variantId
+      );
+
+      await cart.save({ session });
+    });
+  } finally {
+    await session.endSession();
   }
-
-  const itemExists = cart.items.some(
-    (item) => item.variant.toString() === variantId
-  );
-
-  if (!itemExists) {
-    throw new Error("Cart item not found");
-  }
-
-  cart.items = cart.items.filter(
-    (item) => item.variant.toString() !== variantId
-  );
-
-  await cart.save();
 
   return getMyCart(customerId);
 };
 
-// Clear Customer Cart
+// Clear Customer Cart (restores all reserved stock)
 export const clearMyCart = async (customerId: string) => {
   validateObjectId(customerId, "customer ID");
 
-  const cart = await Cart.findOne({
-    customer: customerId,
-  });
+  await releaseExpiredCartReservations(customerId);
 
-  if (!cart) {
-    throw new Error("Cart not found");
+  const session = await mongoose.startSession();
+  let updatedCart = null;
+
+  try {
+    await session.withTransaction(async () => {
+      const cart = await Cart.findOne({
+        customer: customerId,
+      }).session(session);
+
+      if (!cart) {
+        throw new Error("Cart not found");
+      }
+
+      for (const item of cart.items) {
+        await ProductVariant.updateOne(
+          { _id: item.variant },
+          { $inc: { stock: item.quantity } },
+          { session }
+        );
+      }
+
+      cart.items = [];
+      await cart.save({ session });
+      updatedCart = cart;
+    });
+  } finally {
+    await session.endSession();
   }
 
-  cart.items = [];
-
-  await cart.save();
-
-  return cart;
+  return updatedCart;
 };

@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import DemoPaymentGateway from "../../components/common/DemoPaymentGateway";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -145,7 +146,6 @@ function CheckoutPage() {
   const [loading, setLoading] = useState(true);
   const [validating, setValidating] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
-  const [paying, setPaying] = useState(false);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -362,44 +362,6 @@ function CheckoutPage() {
     }
   };
 
-  const completeSimulatedPayment = async () => {
-    if (!placedOrder?.payment?._id || paying) return;
-
-    try {
-      setPaying(true);
-      setError("");
-
-      const response = await fetch(
-        `${API_URL}/customer/payments/${placedOrder.payment._id}/simulate`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ outcome: "success" }),
-        },
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Simulated payment failed.",
-        );
-      }
-
-      setPaymentCompleted(true);
-      setSuccess("Demo payment completed successfully.");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to complete simulated payment.",
-      );
-    } finally {
-      setPaying(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center bg-[#faf9f7]">
@@ -464,16 +426,31 @@ function CheckoutPage() {
             )}
           </div>
 
-          {paymentMethod === "simulated" && !paymentCompleted && (
-            <button
-              type="button"
-              onClick={() => void completeSimulatedPayment()}
-              disabled={paying}
-              className="mt-6 w-full rounded-lg bg-[#28231f] px-5 py-3.5 text-sm font-semibold text-white hover:bg-[#51463d] disabled:opacity-50"
-            >
-              {paying ? "Processing..." : "Complete Demo Payment"}
-            </button>
+          {paymentMethod === "simulated" && placedOrder.payment?._id && (
+            <div className="mt-6">
+              <DemoPaymentGateway
+                orderId={placedOrder.order._id}
+                orderNumber={placedOrder.order.orderNumber}
+                amount={placedOrder.order.grandTotal}
+                initialPaymentId={placedOrder.payment._id}
+                initialPaymentStatus={
+                  paymentCompleted ? "paid" : placedOrder.payment.status
+                }
+                backToOrderUrl={`/orders/${placedOrder.order._id}`}
+                onPaymentSuccess={() => {
+                  setPaymentCompleted(true);
+                  setSuccess("Demo payment completed successfully.");
+                }}
+              />
+            </div>
           )}
+
+          <Link
+            to={`/orders/${placedOrder.order._id}`}
+            className="mt-4 block w-full rounded-lg border border-[#725b49] px-5 py-3 text-sm font-semibold text-[#725b49] hover:bg-[#faf9f7]"
+          >
+            View Order Details
+          </Link>
 
           {cartStores.filter((store) => store.storeId !== selectedStoreId)
             .length > 0 && (

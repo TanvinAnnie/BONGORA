@@ -26,6 +26,8 @@ import {
   getAllUsersController,
   updateUserStatusController,
   updateUserRoleController,
+  getStoreRevenueAnalyticsController,
+  getStoreRevenueDetailsController,
 } from "../controllers/admin.controller";
 
 import {
@@ -100,10 +102,24 @@ router.get(
 );
 
 router.get(
+  "/stores/revenue",
+  authenticate,
+  authorizeRoles("admin"),
+  getStoreRevenueAnalyticsController
+);
+
+router.get(
   "/stores/:storeId",
   authenticate,
   authorizeRoles("admin"),
   getAdminStoreByIdController
+);
+
+router.get(
+  "/stores/:storeId/revenue",
+  authenticate,
+  authorizeRoles("admin"),
+  getStoreRevenueDetailsController
 );
 
 router.patch(

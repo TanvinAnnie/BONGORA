@@ -17,6 +17,8 @@ import {
   getAllUsers,
   updateUserStatus,
   updateUserRole,
+  getStoreRevenueAnalytics,
+  getStoreRevenueDetails,
 } from "../services/admin.service";
 import { SellerApplicationStatus } from "../models/SellerApplication";
 import { StoreStatus } from "../models/Store";
@@ -839,6 +841,92 @@ export const updateUserRoleController = async (
         : message === "You cannot change your own role"
         ? 403
         : message === "User not found"
+        ? 404
+        : 500;
+
+    res.status(statusCode).json({
+      success: false,
+      message,
+    });
+  }
+};
+
+// Admin: Get Store-Wise Revenue Analytics (Daily, Weekly, Monthly, Yearly)
+export const getStoreRevenueAnalyticsController = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const search =
+      typeof req.query.search === "string" ? req.query.search : undefined;
+    const status = req.query.status;
+
+    const allowedStatuses: StoreStatus[] = ["active", "suspended"];
+
+    if (
+      status !== undefined &&
+      status !== "" &&
+      (typeof status !== "string" ||
+        !allowedStatuses.includes(status as StoreStatus))
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid store status filter",
+      });
+      return;
+    }
+
+    const result = await getStoreRevenueAnalytics(
+      search,
+      status ? (status as StoreStatus) : undefined
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Store revenue analytics fetched successfully",
+      data: result,
+    });
+  } catch {
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch store revenue analytics",
+    });
+  }
+};
+
+// Admin: Get Single Store Revenue & Sales Details
+export const getStoreRevenueDetailsController = async (
+  req: AuthRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    const storeId = req.params.storeId;
+
+    if (typeof storeId !== "string") {
+      res.status(400).json({
+        success: false,
+        message: "Invalid store ID",
+      });
+      return;
+    }
+
+    const result = await getStoreRevenueDetails(storeId);
+
+    res.status(200).json({
+      success: true,
+      message: "Store revenue details fetched successfully",
+      data: result,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to fetch store revenue details";
+
+    const statusCode =
+      message === "Invalid store ID"
+        ? 400
+        : message === "Store not found"
         ? 404
         : 500;
 

@@ -7,6 +7,7 @@ import Store from "../models/Store";
 import Category from "../models/Category";
 import Coupon from "../models/Coupon";
 import CouponUsage from "../models/CouponUsage";
+import { releaseExpiredCartReservations } from "./cart.service";
 
 import { CheckoutInput } from "../validations/checkout.validation";
 
@@ -82,7 +83,9 @@ export const validateCheckout = async (
     );
   }
 
-  // 2. Get Customer Cart
+  // 2. Release expired reservations & Get Customer Cart
+  await releaseExpiredCartReservations(customerId);
+
   const cart = await Cart.findOne({
     customer: customerId,
   });
@@ -162,10 +165,10 @@ export const validateCheckout = async (
       );
     }
 
-    // 7. Verify Current Stock
-    if (variant.stock < quantity) {
+    // 7. Verify Reservation (stock was already reserved in cart)
+    if (cartItem.reservedUntil && cartItem.reservedUntil <= new Date()) {
       throw new Error(
-        `Insufficient stock for "${product.name}" (${variant.size} / ${variant.color}). Available: ${variant.stock}.`,
+        `Reservation expired for "${product.name}". Please re-add it to your cart.`,
       );
     }
 

@@ -1,5 +1,6 @@
 
 import { Link } from "react-router-dom";
+import heroBanglaFashionImg from "../../assets/login-bangla-fashion.jpg";
 
 function HeroSection() {
   return (
@@ -63,8 +64,8 @@ function HeroSection() {
 
           <div className="relative aspect-[4/5] overflow-hidden bg-[#d4c9bd]">
             <img
-              src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1100&q=85"
-              alt="Elegant modern fashion collection"
+              src={heroBanglaFashionImg}
+              alt="Bengali handloom Jamdani saree and embroidered panjabi collection"
               className="h-full w-full object-cover object-center transition duration-700 hover:scale-105"
             />
 

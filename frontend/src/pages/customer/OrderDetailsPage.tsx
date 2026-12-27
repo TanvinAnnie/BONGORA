@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import DemoPaymentGateway from "../../components/common/DemoPaymentGateway";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -911,6 +912,22 @@ function OrderDetailsPage() {
                 </div>
               </div>
             </section>
+
+            {order.paymentMethod === "simulated" &&
+              order.paymentStatus !== "paid" &&
+              order.status !== "cancelled" &&
+              payments[0]?._id && (
+                <DemoPaymentGateway
+                  orderId={order._id}
+                  orderNumber={order.orderNumber}
+                  amount={order.grandTotal}
+                  initialPaymentId={payments[0]._id}
+                  initialPaymentStatus={payments[0].status || order.paymentStatus}
+                  onPaymentSuccess={() => {
+                    void fetchOrder();
+                  }}
+                />
+              )}
 
             <section className="rounded-xl border border-[#eee9e3] bg-white p-5">
               <h2 className="text-lg font-bold text-[#24211e]">

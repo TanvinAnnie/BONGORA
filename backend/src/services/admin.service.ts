@@ -7,6 +7,7 @@ import Product from "../models/Product";
 import ProductVariant from "../models/ProductVariant";
 import Category from "../models/Category";
 import Order from "../models/Order";
+import SellerOrder from "../models/SellerOrder";
 import cloudinary from "../config/cloudinary";
 import { createNotification } from "./notification.service";
 import { SellerApplicationStatus } from "../models/SellerApplication";
@@ -834,5 +835,459 @@ export const updateUserRole = async (
     phone: user.phone,
     role: user.role,
     isActive: user.isActive,
+  };
+};
+
+// Helper: Compute Date Boundaries for Daily, Weekly (7d), Monthly, Yearly Analytics
+const getRevenueDateBoundaries = () => {
+  const now = new Date();
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfWeek = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - 6
+  );
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const startOfYear = new Date(now.getFullYear(), 0, 1);
+
+  return { startOfDay, startOfWeek, startOfMonth, startOfYear };
+};
+
+// Admin: Get Store-Wise Daily, Weekly, Monthly & Yearly Revenue Analytics
+export const getStoreRevenueAnalytics = async (
+  search?: string,
+  status?: StoreStatus
+) => {
+  const storeFilter: Record<string, unknown> = {};
+
+  if (search?.trim()) {
+    const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    storeFilter.storeName = new RegExp(escaped, "i");
+  }
+
+  if (status) {
+    storeFilter.status = status;
+  }
+
+  const stores = await Store.find(storeFilter)
+    .populate("owner", "name email")
+    .select("storeName slug status deliveryCharge owner createdAt")
+    .lean();
+
+  const storeIds = stores.map((s) => s._id);
+  const { startOfDay, startOfWeek, startOfMonth, startOfYear } =
+    getRevenueDateBoundaries();
+
+  const aggregated =
+    storeIds.length === 0
+      ? []
+      : await SellerOrder.aggregate([
+          { $match: { store: { $in: storeIds } } },
+          {
+            $lookup: {
+              from: "orders",
+              localField: "order",
+              foreignField: "_id",
+              as: "parentOrder",
+            },
+          },
+          {
+            $unwind: {
+              path: "$parentOrder",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $addFields: {
+              isEligibleSale: {
+                $not: [{ $in: ["$status", ["cancelled", "returned"]] }],
+              },
+              isPaidSale: {
+                $and: [
+                  { $not: [{ $in: ["$status", ["cancelled", "returned"]] }] },
+                  { $eq: ["$parentOrder.paymentStatus", "paid"] },
+                ],
+              },
+              itemsQty: {
+                $sum: "$items.quantity",
+              },
+            },
+          },
+          {
+            $group: {
+              _id: "$store",
+              totalOrders: { $sum: 1 },
+              deliveredOrders: {
+                $sum: { $cond: [{ $eq: ["$status", "delivered"] }, 1, 0] },
+              },
+              pendingOrders: {
+                $sum: {
+                  $cond: [
+                    {
+                      $in: [
+                        "$status",
+                        ["pending", "confirmed", "processing", "shipped"],
+                      ],
+                    },
+                    1,
+                    0,
+                  ],
+                },
+              },
+              cancelledOrders: {
+                $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] },
+              },
+              returnedOrders: {
+                $sum: { $cond: [{ $eq: ["$status", "returned"] }, 1, 0] },
+              },
+              totalItemsSold: {
+                $sum: { $cond: ["$isEligibleSale", "$itemsQty", 0] },
+              },
+              dailyRevenue: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        "$isEligibleSale",
+                        { $gte: ["$createdAt", startOfDay] },
+                      ],
+                    },
+                    "$totalAmount",
+                    0,
+                  ],
+                },
+              },
+              weeklyRevenue: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        "$isEligibleSale",
+                        { $gte: ["$createdAt", startOfWeek] },
+                      ],
+                    },
+                    "$totalAmount",
+                    0,
+                  ],
+                },
+              },
+              monthlyRevenue: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        "$isEligibleSale",
+                        { $gte: ["$createdAt", startOfMonth] },
+                      ],
+                    },
+                    "$totalAmount",
+                    0,
+                  ],
+                },
+              },
+              yearlyRevenue: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        "$isEligibleSale",
+                        { $gte: ["$createdAt", startOfYear] },
+                      ],
+                    },
+                    "$totalAmount",
+                    0,
+                  ],
+                },
+              },
+              allTimeRevenue: {
+                $sum: { $cond: ["$isEligibleSale", "$totalAmount", 0] },
+              },
+              dailyPaidRevenue: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        "$isPaidSale",
+                        { $gte: ["$createdAt", startOfDay] },
+                      ],
+                    },
+                    "$totalAmount",
+                    0,
+                  ],
+                },
+              },
+              weeklyPaidRevenue: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        "$isPaidSale",
+                        { $gte: ["$createdAt", startOfWeek] },
+                      ],
+                    },
+                    "$totalAmount",
+                    0,
+                  ],
+                },
+              },
+              monthlyPaidRevenue: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        "$isPaidSale",
+                        { $gte: ["$createdAt", startOfMonth] },
+                      ],
+                    },
+                    "$totalAmount",
+                    0,
+                  ],
+                },
+              },
+              yearlyPaidRevenue: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        "$isPaidSale",
+                        { $gte: ["$createdAt", startOfYear] },
+                      ],
+                    },
+                    "$totalAmount",
+                    0,
+                  ],
+                },
+              },
+              allTimePaidRevenue: {
+                $sum: { $cond: ["$isPaidSale", "$totalAmount", 0] },
+              },
+            },
+          },
+        ]);
+
+  const statsByStore = new Map(
+    aggregated.map((row) => [row._id.toString(), row])
+  );
+
+  const storeRevenues = stores
+    .map((store) => {
+      const stats = statsByStore.get(store._id.toString());
+      return {
+        storeId: store._id.toString(),
+        storeName: store.storeName,
+        slug: store.slug,
+        status: store.status,
+        deliveryCharge: store.deliveryCharge,
+        owner: store.owner,
+        totalOrders: stats?.totalOrders ?? 0,
+        deliveredOrders: stats?.deliveredOrders ?? 0,
+        pendingOrders: stats?.pendingOrders ?? 0,
+        cancelledOrders: stats?.cancelledOrders ?? 0,
+        returnedOrders: stats?.returnedOrders ?? 0,
+        totalItemsSold: stats?.totalItemsSold ?? 0,
+        dailyRevenue: stats?.dailyRevenue ?? 0,
+        weeklyRevenue: stats?.weeklyRevenue ?? 0,
+        monthlyRevenue: stats?.monthlyRevenue ?? 0,
+        yearlyRevenue: stats?.yearlyRevenue ?? 0,
+        allTimeRevenue: stats?.allTimeRevenue ?? 0,
+        dailyPaidRevenue: stats?.dailyPaidRevenue ?? 0,
+        weeklyPaidRevenue: stats?.weeklyPaidRevenue ?? 0,
+        monthlyPaidRevenue: stats?.monthlyPaidRevenue ?? 0,
+        yearlyPaidRevenue: stats?.yearlyPaidRevenue ?? 0,
+        allTimePaidRevenue: stats?.allTimePaidRevenue ?? 0,
+      };
+    })
+    .sort((a, b) => b.allTimeRevenue - a.allTimeRevenue);
+
+  const totals = storeRevenues.reduce(
+    (acc, item) => ({
+      dailyRevenue: acc.dailyRevenue + item.dailyRevenue,
+      weeklyRevenue: acc.weeklyRevenue + item.weeklyRevenue,
+      monthlyRevenue: acc.monthlyRevenue + item.monthlyRevenue,
+      yearlyRevenue: acc.yearlyRevenue + item.yearlyRevenue,
+      allTimeRevenue: acc.allTimeRevenue + item.allTimeRevenue,
+      allTimePaidRevenue: acc.allTimePaidRevenue + item.allTimePaidRevenue,
+      totalOrders: acc.totalOrders + item.totalOrders,
+    }),
+    {
+      dailyRevenue: 0,
+      weeklyRevenue: 0,
+      monthlyRevenue: 0,
+      yearlyRevenue: 0,
+      allTimeRevenue: 0,
+      allTimePaidRevenue: 0,
+      totalOrders: 0,
+    }
+  );
+
+  return {
+    stores: storeRevenues,
+    totals,
+  };
+};
+
+// Admin: Get Single Store Revenue & Sales Details
+export const getStoreRevenueDetails = async (storeId: string) => {
+  if (!mongoose.Types.ObjectId.isValid(storeId)) {
+    throw new Error("Invalid store ID");
+  }
+
+  const store = await Store.findById(storeId)
+    .populate("owner", "name email phone")
+    .lean();
+
+  if (!store) {
+    throw new Error("Store not found");
+  }
+
+  const { startOfDay, startOfWeek, startOfMonth, startOfYear } =
+    getRevenueDateBoundaries();
+
+  const [summaryRows, recentOrders] = await Promise.all([
+    SellerOrder.aggregate([
+      { $match: { store: store._id } },
+      {
+        $lookup: {
+          from: "orders",
+          localField: "order",
+          foreignField: "_id",
+          as: "parentOrder",
+        },
+      },
+      {
+        $unwind: {
+          path: "$parentOrder",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          isEligibleSale: {
+            $not: [{ $in: ["$status", ["cancelled", "returned"]] }],
+          },
+          isPaidSale: {
+            $and: [
+              { $not: [{ $in: ["$status", ["cancelled", "returned"]] }] },
+              { $eq: ["$parentOrder.paymentStatus", "paid"] },
+            ],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalOrders: { $sum: 1 },
+          deliveredOrders: {
+            $sum: { $cond: [{ $eq: ["$status", "delivered"] }, 1, 0] },
+          },
+          cancelledOrders: {
+            $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] },
+          },
+          returnedOrders: {
+            $sum: { $cond: [{ $eq: ["$status", "returned"] }, 1, 0] },
+          },
+          totalSubtotal: {
+            $sum: { $cond: ["$isEligibleSale", "$subtotal", 0] },
+          },
+          totalDeliveryCharge: {
+            $sum: { $cond: ["$isEligibleSale", "$deliveryCharge", 0] },
+          },
+          totalDiscount: {
+            $sum: { $cond: ["$isEligibleSale", "$discountAmount", 0] },
+          },
+          dailyRevenue: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    "$isEligibleSale",
+                    { $gte: ["$createdAt", startOfDay] },
+                  ],
+                },
+                "$totalAmount",
+                0,
+              ],
+            },
+          },
+          weeklyRevenue: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    "$isEligibleSale",
+                    { $gte: ["$createdAt", startOfWeek] },
+                  ],
+                },
+                "$totalAmount",
+                0,
+              ],
+            },
+          },
+          monthlyRevenue: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    "$isEligibleSale",
+                    { $gte: ["$createdAt", startOfMonth] },
+                  ],
+                },
+                "$totalAmount",
+                0,
+              ],
+            },
+          },
+          yearlyRevenue: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    "$isEligibleSale",
+                    { $gte: ["$createdAt", startOfYear] },
+                  ],
+                },
+                "$totalAmount",
+                0,
+              ],
+            },
+          },
+          allTimeRevenue: {
+            $sum: { $cond: ["$isEligibleSale", "$totalAmount", 0] },
+          },
+          allTimePaidRevenue: {
+            $sum: { $cond: ["$isPaidSale", "$totalAmount", 0] },
+          },
+        },
+      },
+    ]),
+    SellerOrder.find({ store: store._id })
+      .populate("order", "orderNumber paymentStatus paymentMethod")
+      .populate("customer", "name email")
+      .select("items subtotal deliveryCharge discountAmount totalAmount status createdAt")
+      .sort({ createdAt: -1 })
+      .limit(15)
+      .lean(),
+  ]);
+
+  const summary = summaryRows[0] ?? {
+    totalOrders: 0,
+    deliveredOrders: 0,
+    cancelledOrders: 0,
+    returnedOrders: 0,
+    totalSubtotal: 0,
+    totalDeliveryCharge: 0,
+    totalDiscount: 0,
+    dailyRevenue: 0,
+    weeklyRevenue: 0,
+    monthlyRevenue: 0,
+    yearlyRevenue: 0,
+    allTimeRevenue: 0,
+    allTimePaidRevenue: 0,
+  };
+
+  return {
+    store,
+    summary,
+    recentOrders,
   };
 };
